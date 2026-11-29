@@ -133,4 +133,4 @@ risk: we move it to an issue.
 | Proposal export to Word | pandoc with `proposal/reference.docx` | Leila De Belen |
 | PNL pipeline | Python 3.12 running outside Snowflake, decided Nov 5, 2026 in #52 | Bryan Orozco |
 | Results storage | SQLite file through Python's `sqlite3`, decided Nov 28, 2026 in #177 | Kyle Quach |
-| Dashboard framework | Streamlit, decided Nov 28, 2026 in #177 | Leila De Belen |
+| Dashboard framework | Not chosen yet; Leila De Belen decides and records it in proposal §4 and `CLAUDE.md` | Leila De Belen |
