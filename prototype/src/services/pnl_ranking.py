@@ -1,12 +1,14 @@
+
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Optional, Mapping
+from typing import Mapping, Optional
 
 from services.positions import (
     Trade,
     Position,
     PositionKey,
+    build_positions,
 )
 from services.resolutions import (
     PositionStatus,
@@ -15,6 +17,16 @@ from services.resolutions import (
 
 
 ZERO = Decimal("0")
+CENT = Decimal("0.01")
+ROI_PRECISION = Decimal("0.0001")
+
+
+@dataclass
+class RankingConfig:
+    min_distinct_markets: int = 5
+    min_trades: int = 10
+    min_total_spent: Decimal = Decimal("100")
+    top_n: int = 100
 
 
 @dataclass
@@ -36,20 +48,20 @@ def calculate_realized_pnl(
     positions: Mapping[PositionKey, Position],
     statuses: Mapping[PositionKey, PositionStatus],
 ) -> dict[PositionKey, Decimal]:
-    """Calculate realized PNL from FIFO sales and resolved remaining lots."""
+    """Calculate realized PNL from FIFO sales and resolved positions."""
 
     results = {}
 
     for key, position in positions.items():
         pnl = ZERO
 
-        # PNL from completed sales.
+        # Realized PNL from completed sales.
         for match in position.sale_matches:
             pnl += match.shares * (
                 match.sale_price - match.lot_price
             )
 
-        # PNL from remaining shares settled at market resolution.
+        # Realized PNL from remaining shares at resolution.
         status = statuses[key]
 
         if status.resolution is not None:
@@ -71,11 +83,12 @@ def calculate_unrealized_pnl(
     statuses: Mapping[PositionKey, PositionStatus],
     mark_prices: Mapping[PositionKey, Decimal],
 ) -> dict[PositionKey, Decimal]:
-    """Calculate unrealized PNL for unresolved positions."""
+    """Calculate unrealized PNL for unresolved open positions."""
 
     results = {}
 
     for key, position in positions.items():
+
         if statuses[key].status != open_status:
             results[key] = ZERO
             continue
@@ -104,14 +117,23 @@ def calculate_unrealized_pnl(
     return results
 
 
-def build_wallet_rankings(
-    trades,
-    realized_pnl=None,
-    unrealized_pnl=None,
-    as_of=None,
-):
+def build_wallet_summaries(
+    trades: list[Trade],
+    realized_pnl: Optional[Mapping[PositionKey, Decimal]] = None,
+    unrealized_pnl: Optional[Mapping[PositionKey, Decimal]] = None,
+    positions: Optional[Mapping[PositionKey, Position]] = None,
+    as_of: Optional[datetime] = None,
+) -> list[WalletRanking]:
+    """
+    Aggregate trade activity and PNL into wallet summaries.
+
+    Spent is calculated from buy trades only.
+    ROI is None when total spent is zero.
+    """
+
     realized_pnl = realized_pnl or {}
     unrealized_pnl = unrealized_pnl or {}
+
     if as_of is not None:
         trades = [
             trade for trade in trades
@@ -121,11 +143,15 @@ def build_wallet_rankings(
     wallet_trades = {}
 
     for trade in trades:
-        wallet_trades.setdefault(
-            trade.wallet, []
-        ).append(trade)
+        wallet_trades.setdefault(trade.wallet, []).append(trade)
 
-    rankings = []
+    wallet_positions = {}
+
+    if positions is not None:
+        for key, position in positions.items():
+            wallet_positions.setdefault(key[0], []).append(position)
+
+    summaries = []
 
     for wallet, wallet_trade_list in wallet_trades.items():
 
@@ -169,41 +195,64 @@ def build_wallet_rankings(
             for trade in wallet_trade_list
         )
 
-        rankings.append(
+        distinct_markets = len({
+            trade.market for trade in wallet_trade_list
+        })
+
+        incomplete = any(
+            position.incomplete
+            for position in wallet_positions.get(wallet, [])
+        )
+
+        summaries.append(
             WalletRanking(
                 wallet=wallet,
                 total_pnl=total_pnl,
                 total_spent=total_spent,
                 roi=roi,
                 first_trade=first_trade,
+                distinct_markets=distinct_markets,
+                trade_count=len(wallet_trade_list),
+                incomplete=incomplete,
                 realized_pnl=realized,
                 unrealized_pnl=unrealized,
             )
         )
 
-    def sort_key(wallet):
+    return summaries
+
+
+def build_pnl_rankings(
+    rankings: list[WalletRanking],
+    config: RankingConfig = RankingConfig(),
+) -> list[WalletRanking]:
+    """
+    Build PNL ranking.
+
+    Sort order:
+    1. Total PNL descending (rounded to cents).
+    2. ROI descending.
+    3. Total spent descending.
+    4. First trade ascending.
+    5. Wallet address ascending.
+    """
+
+    def sort_key(wallet: WalletRanking):
 
         pnl_rounded = wallet.total_pnl.quantize(
-            Decimal("0.01"),
+            CENT,
             rounding=ROUND_HALF_UP,
         )
 
-        roi_rounded = (
-            wallet.roi.quantize(
-                Decimal("0.0001"),
-                rounding=ROUND_HALF_UP,
-            )
+        roi = (
+            wallet.roi
             if wallet.roi is not None
-            else None
+            else Decimal("-Infinity")
         )
 
         return (
-            -pnl_to_cent,
-            -(
-                wallet.roi
-                if wallet.roi is not None
-                else Decimal("-Infinity")
-            ),
+            -pnl_rounded,
+            -roi,
             -wallet.total_spent,
             wallet.first_trade,
             wallet.wallet.lower(),
@@ -211,8 +260,13 @@ def build_wallet_rankings(
 
     sorted_wallets = sorted(rankings, key=sort_key)
 
-    for index, wallet in enumerate(rankings, start=1):
-        wallet.rank = index
+    result = [
+        replace(wallet, rank=index)
+        for index, wallet in enumerate(
+            sorted_wallets[:config.top_n],
+            start=1,
+        )
+    ]
 
     print_ranking_config("PNL", config)
 
@@ -233,7 +287,6 @@ def build_roi_rankings(
     FR-10: Preserve incomplete flags.
     """
 
-    # FR-6: Apply all three minimum thresholds.
     eligible = [
         wallet for wallet in rankings
         if (
@@ -244,11 +297,10 @@ def build_roi_rankings(
         )
     ]
 
-    # FR-7 and FR-8.
-    def sort_key(wallet):
+    def sort_key(wallet: WalletRanking):
 
         roi_rounded = wallet.roi.quantize(
-            Decimal("0.0001"),
+            ROI_PRECISION,
             rounding=ROUND_HALF_UP,
         )
 
@@ -262,7 +314,6 @@ def build_roi_rankings(
 
     eligible.sort(key=sort_key)
 
-    # FR-9: Return top N with independent ranks.
     result = [
         replace(wallet, rank=index)
         for index, wallet in enumerate(
@@ -280,7 +331,7 @@ def print_ranking_config(
     ranking_type: str,
     config: RankingConfig,
 ) -> None:
-    """FR-9: Print ranking thresholds and N."""
+    """Print ranking thresholds and top N."""
 
     print(
         f"{ranking_type} ranking configuration: "
@@ -293,19 +344,23 @@ def print_ranking_config(
 
 def build_wallet_rankings(
     trades: list[Trade],
-    unrealized_pnl: dict = None,
-    as_of: datetime = None,
+    realized_pnl: Optional[Mapping[PositionKey, Decimal]] = None,
+    unrealized_pnl: Optional[Mapping[PositionKey, Decimal]] = None,
+    as_of: Optional[datetime] = None,
+    positions: Optional[Mapping[PositionKey, Position]] = None,
     config: RankingConfig = RankingConfig(),
 ) -> list[WalletRanking]:
     """
     Backwards-compatible PNL ranking entry point.
 
-    Existing callers can continue using build_wallet_rankings().
+    Builds wallet summaries and returns PNL rankings.
     """
 
     summaries = build_wallet_summaries(
-        trades,
+        trades=trades,
+        realized_pnl=realized_pnl,
         unrealized_pnl=unrealized_pnl,
+        positions=positions,
         as_of=as_of,
     )
 
