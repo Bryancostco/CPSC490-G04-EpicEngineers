@@ -103,13 +103,13 @@ def calculate_unrealized_pnl(
 
 
 def build_wallet_rankings(
-    trades: list[Trade],
-    realized_pnl: Mapping[PositionKey, Decimal],
-    unrealized_pnl: Mapping[PositionKey, Decimal],
-    as_of: datetime = None,
-) -> list[WalletRanking]:
-    """Build rankings using realized and unrealized PNL."""
-
+    trades,
+    realized_pnl=None,
+    unrealized_pnl=None,
+    as_of=None,
+):
+    realized_pnl = realized_pnl or {}
+    unrealized_pnl = unrealized_pnl or {}
     if as_of is not None:
         trades = [
             trade for trade in trades
