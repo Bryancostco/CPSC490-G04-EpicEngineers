@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{% if row %}Wallet {{ row.wallet }}{% else %}Wallet lookup{% endif %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 62rem; padding: 0 1rem; color: #1f2937; }
+    h1 { margin-bottom: 0.25rem; word-break: break-all; }
+    h2 { margin-top: 1.75rem; }
+    .meta { color: #4b5563; margin: 0.25rem 0; }
+    .flag { color: #b45309; }
+    .search { margin: 1rem 0; }
+    .message { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.5rem 0.75rem; }
+    table { border-collapse: collapse; margin-top: 0.5rem; }
+    th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e7eb; text-align: left; }
+    td.num, th.num { text-align: right; }
+    .figures td { text-align: right; }
+    .note { color: #4b5563; font-size: 0.9rem; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <p><a href="{{ back_link }}">&larr; Back to the leaderboard</a></p>
+
+  <form class="search" method="get" action="{{ search_path }}" role="search" aria-label="Look up a wallet">
+    <input type="hidden" name="window" value="{{ window.key }}">
+    {% if row %}<input type="hidden" name="current" value="{{ row.wallet }}">{% endif %}
+    <label>Look up a wallet:
+      <input type="text" name="address" placeholder="0x…" value="{{ entered }}" size="44" autocomplete="off">
+    </label>
+    <button type="submit">Open</button>
+  </form>
+  {% if search_message %}<p class="message" role="alert">{{ search_message }}</p>{% endif %}
+
+  {% if row %}
+  <h1>Wallet {{ row.wallet }}</h1>
+  <p class="meta">As of {{ results.as_of.strftime("%Y-%m-%d %H:%M %Z") }}. Window: {{ window.description }}.</p>
+  {% if row.incomplete %}<p class="flag">Incomplete: this wallet sold shares it never bought inside the window, so part of its PNL is unknown.</p>{% endif %}
+
+  <table class="figures" aria-label="Wallet figures">
+    <tbody>
+      <tr><th scope="row">PNL rank</th><td>{{ row.rank }}</td></tr>
+      <tr><th scope="row">ROI rank</th><td>{% if roi_row %}{{ roi_row.rank }}{% else %}not ranked (below the minimum activity thresholds){% endif %}</td></tr>
+      <tr><th scope="row">Realized PNL (USD)</th><td>{{ row.realized_pnl | money }}</td></tr>
+      <tr><th scope="row">Unrealized PNL (USD)</th><td>{{ row.unrealized_pnl | money }}</td></tr>
+      <tr><th scope="row">Total PNL (USD)</th><td>{{ row.total_pnl | money }}</td></tr>
+      <tr><th scope="row">Total amount spent (USD)</th><td>{{ row.total_spent | money }}</td></tr>
+      <tr><th scope="row">ROI</th><td>{{ row.roi | percent }}</td></tr>
+      {% if behavior is none %}<tr><th scope="row">Win rate</th><td>{{ win_rate | percent }}</td></tr>{% endif %}
+      <tr><th scope="row">Trades in the window</th><td>{{ row.trade_count }}</td></tr>
+      <tr><th scope="row">Distinct markets in the window</th><td>{{ row.distinct_markets }}</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Trading behavior</h2>
+  {% if behavior is none %}
+  <p class="meta">No trading behavior is stored for this wallet yet.</p>
+  {% else %}
+  <table class="figures" aria-label="Trading behavior">
+    <tbody>
+      <tr><th scope="row">Win rate</th><td>{{ behavior.win_rate | percent }}</td></tr>
+      <tr><th scope="row">Average entry price</th><td>{{ behavior.average_entry_price | price }}</td></tr>
+      <tr><th scope="row">Holding period, mean</th><td>{{ behavior.mean_holding_days | days }}</td></tr>
+      <tr><th scope="row">Holding period, median</th><td>{{ behavior.median_holding_days | days }}</td></tr>
+      <tr><th scope="row">Open positions</th><td>{{ behavior.open_position_count }}</td></tr>
+      <tr><th scope="row">Incomplete positions</th><td>{{ behavior.incomplete_position_count }}</td></tr>
+      <tr><th scope="row">Primary category</th><td>{{ behavior.primary_category or "—" }}</td></tr>
+    </tbody>
+  </table>
+
+  <table aria-label="Market categories traded">
+    <thead><tr><th>Category</th><th class="num">Share of amount spent</th><th class="num">Total PNL (USD)</th></tr></thead>
+    <tbody>
+      {% for c in behavior.categories %}
+      <tr>
+        <td>{{ c.category }}{% if c.category == behavior.primary_category %} <span class="meta">(primary)</span>{% endif %}</td>
+        <td class="num">{{ c.share_of_amount_spent | percent }}</td>
+        <td class="num">{{ c.total_pnl | money }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3">No categories traded.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if behavior.open_position_ages %}
+  <p class="meta">Open position ages at the as of time:
+    {% for age in behavior.open_position_ages %}{{ age.key[2] }} {{ age.days | days }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+  <p class="note">Win rate and holding period count only closed positions that are not incomplete. A dash means there is nothing to compute, not zero.</p>
+  {% endif %}
+
+  {% if positions is none %}
+  <h2>Positions</h2>
+  <p class="meta">No positions are stored for this wallet yet.</p>
+  {% else %}
+  <h2>Open positions ({{ open_positions | length }})</h2>
+  <table aria-label="Open positions">
+    <thead><tr><th>Market</th><th>Outcome</th><th class="num">Shares held</th><th class="num">Mark price</th><th class="num">Unrealized PNL (USD)</th><th class="num">Realized from sales (USD)</th></tr></thead>
+    <tbody>
+      {% for p in open_positions %}
+      <tr>
+        <td>{{ p.market }}</td>
+        <td>{{ p.outcome_token }}{% if p.incomplete %} <span class="flag">incomplete</span>{% endif %}</td>
+        <td class="num">{{ p.shares_held }}</td>
+        <td class="num">{{ p.mark_price if p.mark_price is not none else "—" }}</td>
+        <td class="num">{{ p.unrealized_pnl | money }}</td>
+        <td class="num">{{ p.realized_pnl | money }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">No open positions.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Closed positions ({{ closed_positions | length }})</h2>
+  <table aria-label="Closed positions">
+    <thead><tr><th>Market</th><th>Outcome</th><th>Closed by</th><th class="num">Realized PNL (USD)</th></tr></thead>
+    <tbody>
+      {% for p in closed_positions %}
+      <tr>
+        <td>{{ p.market }}</td>
+        <td>{{ p.outcome_token }}{% if p.incomplete %} <span class="flag">incomplete</span>{% endif %}</td>
+        <td>{% if p.resolved_at %}market resolved {{ p.resolved_at.strftime("%Y-%m-%d") }}{% else %}sold out{% endif %}</td>
+        <td class="num">{{ p.realized_pnl | money }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">No closed positions.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <p class="note">Open positions are marked at the last traded price. Figures are the stored pipeline results; nothing is recomputed when the page opens.</p>
+  {% else %}
+  <h1>Wallet lookup</h1>
+  <p class="meta">Enter a wallet address to see its positions and PNL. Window: {{ window.description }}.</p>
+  {% endif %}
+  {% if source_note %}<p class="note">{{ source_note }}</p>{% endif %}
+</body>
+</html>

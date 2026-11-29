@@ -14,6 +14,12 @@
     th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e7eb; text-align: right; }
     th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
     .flag { color: #b45309; }
+    th a { color: inherit; }
+    th[aria-sort] a { font-weight: 700; text-decoration: none; }
+    .filter, .search { margin: 0.5rem 0 1rem; }
+    .message { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.5rem 0.75rem; }
+    td a { word-break: break-all; }
+    .filter input[type="number"] { width: 5rem; }
     .note { color: #4b5563; font-size: 0.9rem; margin-top: 1rem; }
   </style>
 </head>
@@ -34,42 +40,54 @@
   <nav aria-label="Time window">
     Window:
     {% for w in windows %}
-    <a href="?sort={{ sort }}&amp;window={{ w.key }}"{% if w.key == window.key %} aria-current="true"{% endif %}>{{ w.label }}</a>
+    <a href="{{ link(window=w.key) }}"{% if w.key == window.key %} aria-current="true"{% endif %}>{{ w.label }}</a>
     {% endfor %}
   </nav>
 
-  <nav aria-label="Sort the leaderboard">
-    Sort by:
-    <a href="?sort={{ sort_total_pnl }}&amp;window={{ window.key }}"{% if sort == sort_total_pnl %} aria-current="true"{% endif %}>Total PNL</a>
-    <a href="?sort={{ sort_roi }}&amp;window={{ window.key }}"{% if sort == sort_roi %} aria-current="true"{% endif %}>ROI</a>
-  </nav>
+  <form class="search" method="get" action="" role="search" aria-label="Look up a wallet">
+    <input type="hidden" name="window" value="{{ window.key }}">
+    <label>Look up a wallet:
+      <input type="text" name="address" placeholder="0x…" value="{{ entered }}" size="44" autocomplete="off">
+    </label>
+    <button type="submit">Open</button>
+  </form>
+  {% if search_message %}<p class="message" role="alert">{{ search_message }}</p>{% endif %}
+
+  <form class="filter" method="get" action="" aria-label="Filter the leaderboard">
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="window" value="{{ window.key }}">
+    <label>Minimum trades in the window:
+      <input type="number" name="min_trades" min="0" step="1" value="{{ min_trades if min_trades is not none else '' }}">
+    </label>
+    <button type="submit">Apply</button>
+    {% if min_trades is not none %}<a href="{{ link(min_trades=None) }}">Clear filter</a>{% endif %}
+  </form>
+  {% if sort not in (sort_total_pnl, sort_roi) %}
+  <p class="meta">Wallets of the PNL ranking, reordered by the column you picked; each keeps its PNL rank.</p>
+  {% endif %}
 
   <table>
     <thead>
       <tr>
-        <th>Rank</th>
-        <th>Wallet</th>
-        <th>Realized PNL (USD)</th>
-        <th>Unrealized PNL (USD)</th>
-        <th>Total PNL (USD)</th>
-        <th>ROI</th>
-        <th>Win rate</th>
+        {% for heading, key in columns %}
+        <th{% if key == sort and heading != "Rank" %} aria-sort="{{ 'ascending' if key == 'wallet' else 'descending' }}"{% endif %}><a href="{{ link(sort=key) }}">{{ heading }}</a></th>
+        {% endfor %}
       </tr>
     </thead>
     <tbody>
       {% for row in rows %}
       <tr>
         <td>{{ row.rank }}</td>
-        <td>{{ row.wallet }}{% if row.incomplete %} <span class="flag">incomplete</span>{% endif %}</td>
+        <td><a href="{{ wallet_link(row.wallet) }}">{{ row.wallet }}</a>{% if row.incomplete %} <span class="flag">incomplete</span>{% endif %}</td>
         <td>{{ row.realized_pnl | money }}</td>
         <td>{{ row.unrealized_pnl | money }}</td>
         <td>{{ row.total_pnl | money }}</td>
         <td>{{ row.roi | percent }}</td>
-        <td title="Win rate needs the trading behavior metrics (#119), which are not built yet.">&mdash;</td>
+        <td>{{ results.win_rate(row.wallet) | percent }}</td>
       </tr>
       {% else %}
       {% if results %}
-      <tr><td colspan="7">No wallets in this ranking.</td></tr>
+      <tr><td colspan="7">{% if min_trades is not none %}No wallets in this ranking have at least {{ min_trades }} trades.{% else %}No wallets in this ranking.{% endif %}</td></tr>
       {% else %}
       <tr><td colspan="7">Rankings for {{ window.description }} have not been computed yet.</td></tr>
       {% endif %}

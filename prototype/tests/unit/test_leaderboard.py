@@ -13,27 +13,41 @@ import pytest  # fixtures and expected errors
 from fastapi import FastAPI  # a stand-in for the results API app of #130
 from fastapi.testclient import TestClient  # requests the pages without a server
 
-from app.demo_data import demo_as_of, demo_window, spec_config, spec_example_wallets  # the spec's wallets
+from app.demo_data import demo_address, demo_as_of, demo_window, spec_config, spec_example_wallets  # the spec's wallets
 from app.leaderboard import create_app, create_router, format_money, format_percent  # the page under test
 from services import leaderboard_results  # to prove pages do not rank again
 from services.leaderboard_results import build_leaderboard_results  # the ahead of time step
 
 
-def make_results(wallets=None, window=demo_window):
+def make_results(wallets=None, window=demo_window, win_rates=None):
     """Rank the wallets once for one window, as the pipeline would ahead of time."""
-    return build_leaderboard_results(wallets or spec_example_wallets(), spec_config, demo_as_of, window)
+    return build_leaderboard_results(wallets or spec_example_wallets(), spec_config, demo_as_of, window, win_rates)
 
 
-def make_client(wallets=None, source_note=None, results_by_window=None):
+def make_client(wallets=None, source_note=None, results_by_window=None, win_rates=None):
     """Build the page around precomputed results and return a test client."""
     if results_by_window is None:  # by default only the demo window has results
-        results_by_window = {demo_window: make_results(wallets)}
+        results_by_window = {demo_window: make_results(wallets, win_rates=win_rates)}
     return TestClient(create_app(results_by_window, source_note))
+
+
+A = demo_address  # the spec's wallet letters to their made up demo addresses
+NAME = {address: letter for letter, address in A.items()}  # and back, so tests read X, Y, Z, W, V
+
+
+def row_cells(html: str, wallet: str) -> list[str]:
+    """Return the text of every cell in the wallet's row, rank first; wallet may be a spec letter."""
+    wallet = A.get(wallet, wallet)
+    for row in re.findall(r"<tr>(.*?)</tr>", html, re.S):
+        cells = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        if len(cells) > 1 and cells[1].split()[0] == wallet:  # the wallet cell, ignoring an incomplete flag
+            return cells
+    raise AssertionError(f"no row for wallet {wallet}")
 
 
 def wallets_shown(html: str) -> list[str]:
     """Return the wallet names in the order the table lists them."""
-    return re.findall(r"<td>\d+</td>\s*<td>([^<\s]+)", html)  # rank cell, then wallet cell
+    return [NAME.get(w, w) for w in re.findall(r"<td>\d+</td>\s*<td>(?:<a [^>]*>)?([^<\s]+)", html)]  # spec letters where known
 
 
 def test_default_sort_is_total_pnl():
@@ -46,16 +60,17 @@ def test_each_row_shows_rank_wallet_and_figures():
     """FR-2: each row has rank, address, realized PNL, unrealized PNL, total PNL and ROI."""
     html = make_client().get("/leaderboard?sort=total_pnl").text
     first_row = re.search(r"<tr>\s*<td>1</td>(.*?)</tr>", html, re.S).group(1)
-    cells = re.findall(r"<td[^>]*>(.*?)</td>", first_row, re.S)
+    cells = [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<td[^>]*>(.*?)</td>", first_row, re.S)]  # text only
     # wallet Y: PNL 1,000.00 all realized, ROI 50.00%, win rate not built yet
-    assert [c.strip() for c in cells[:5]] == ["Y", "1,000.00", "0.00", "1,000.00", "50.00%"]
+    assert [c.strip() for c in cells[:5]] == [A["Y"], "1,000.00", "0.00", "1,000.00", "50.00%"]
 
 
-def test_win_rate_column_is_present_but_empty_until_metrics_exist():
-    """FR-2 names win rate; it is empty (not zero) until the behavior metrics (#119) exist."""
-    html = make_client().get("/leaderboard").text
-    assert "<th>Win rate</th>" in html
-    assert "(#119)" in html
+def test_win_rate_column_shows_stored_win_rates_and_empty_stays_empty():
+    """#35 criterion 1 and FR-2: win rate is shown; a wallet with none shows "—", never 0% (trader-ranking FR-18)."""
+    html = make_client(win_rates={A["W"]: Decimal("0.5")}).get("/leaderboard").text
+    assert ">Win rate</a></th>" in html
+    assert row_cells(html, "W")[-1] == "50.00%"  # the spec's 1 of 2
+    assert row_cells(html, "Y")[-1] == "—"  # no win rate stored for Y
 
 
 def test_sort_by_total_pnl_shows_the_pnl_ranking_with_tie_break():
@@ -84,7 +99,7 @@ def test_unknown_sort_is_rejected_not_guessed():
     """An unknown sort value gets an error instead of a silent default."""
     response = make_client().get("/leaderboard?sort=winrate")
     assert response.status_code == 400
-    assert "sort must be total_pnl or roi" in response.text
+    assert "sort must be one of total_pnl, roi, realized_pnl, unrealized_pnl, win_rate, wallet" in response.text
 
 
 def test_page_shows_as_of_time_and_window():
@@ -105,7 +120,7 @@ def test_roi_ranking_shows_thresholds_and_n():
 
 def test_incomplete_wallet_is_flagged_on_its_row():
     """FR-16: a wallet flagged incomplete shows the flag on its row on P1."""
-    wallets = [replace(w, incomplete=(w.wallet == "X")) for w in spec_example_wallets()]
+    wallets = [replace(w, incomplete=(w.wallet == A["X"])) for w in spec_example_wallets()]
     html = make_client(wallets).get("/leaderboard").text
     x_row = re.search(r"<tr>\s*<td>2</td>(.*?)</tr>", html, re.S).group(1)
     assert "incomplete" in x_row
@@ -128,7 +143,7 @@ def test_pages_read_stored_results_and_do_not_rank_again(monkeypatch):
 
 def test_wallet_names_are_escaped():
     """A wallet value with markup is shown as text, never run as HTML."""
-    wallets = [replace(w, wallet="<script>alert(1)</script>" if w.wallet == "Y" else w.wallet) for w in spec_example_wallets()]
+    wallets = [replace(w, wallet="<script>alert(1)</script>" if w.wallet == A["Y"] else w.wallet) for w in spec_example_wallets()]
     html = make_client(wallets).get("/leaderboard").text
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
@@ -202,7 +217,7 @@ def test_page_router_can_be_included_in_another_fastapi_app():
 
 def by_wallet(name, pnl, roi):
     """A spec wallet with different figures, standing in for the same wallet in another window."""
-    wallet = next(w for w in spec_example_wallets() if w.wallet == name)
+    wallet = next(w for w in spec_example_wallets() if w.wallet == A[name])
     return replace(wallet, total_pnl=Decimal(pnl), realized_pnl=Decimal(pnl), roi=Decimal(roi))
 
 
@@ -298,3 +313,167 @@ def test_pages_do_not_rank_again_when_the_window_changes(monkeypatch):
     monkeypatch.setattr(leaderboard_results, "build_roi_rankings", must_not_run)
     for window in ("all", "30d", "7d"):
         assert client.get(f"/leaderboard?window={window}").status_code == 200
+
+
+# --- #35 criterion 2: "When the user picks a column, the system shall sort the list by that column." ---
+
+
+def test_every_column_heading_is_a_sort_link():
+    """Each heading links to its sort; rank sorts the same as total PNL."""
+    html = make_client().get("/leaderboard").text
+    headings = re.findall(r'<th[^>]*><a href="\?sort=(\w+)&amp;window=all">([^<]+)</a></th>', html)
+    assert headings == [
+        ("total_pnl", "Rank"), ("wallet", "Wallet"), ("realized_pnl", "Realized PNL (USD)"),
+        ("unrealized_pnl", "Unrealized PNL (USD)"), ("total_pnl", "Total PNL (USD)"), ("roi", "ROI"),
+        ("win_rate", "Win rate"),
+    ]
+
+
+def test_sort_by_realized_pnl_reorders_the_pnl_rankings_wallets_and_keeps_their_ranks():
+    """A figure column reorders the PNL ranking's wallets, highest first; each keeps its PNL rank."""
+    wallets = [replace(w, realized_pnl=Decimal(v)) for w, v in zip(spec_example_wallets(), ["10", "30", "20", "-5", "0"])]
+    html = make_client(wallets).get("/leaderboard?sort=realized_pnl").text  # X 10, Y 30, Z 20, W -5, V 0
+    assert wallets_shown(html) == ["Y", "Z", "X", "V", "W"]
+    assert row_cells(html, "Z")[0] == "3"  # Z is still third in the PNL ranking
+    assert re.search(r'aria-sort="descending"><a href="\?sort=realized_pnl', html)  # the chosen column is marked
+
+
+def test_sort_by_unrealized_pnl():
+    wallets = [replace(w, unrealized_pnl=Decimal(v)) for w, v in zip(spec_example_wallets(), ["1", "-2", "3", "0", "5"])]
+    html = make_client(wallets).get("/leaderboard?sort=unrealized_pnl").text  # X 1, Y -2, Z 3, W 0, V 5
+    assert wallets_shown(html) == ["V", "Z", "X", "W", "Y"]
+
+
+def test_sort_by_win_rate_puts_empty_win_rates_last():
+    """Highest win rate first; wallets with no win rate go last, in PNL rank order, never as 0%."""
+    rates = {A["X"]: Decimal("0.25"), A["V"]: Decimal("0.75"), A["W"]: Decimal("0")}
+    html = make_client(win_rates=rates).get("/leaderboard?sort=win_rate").text
+    assert wallets_shown(html) == ["V", "X", "W", "Y", "Z"]  # W's real 0% ranks above the empty ones
+
+
+def test_sort_by_wallet_is_alphabetical():
+    html = make_client().get("/leaderboard?sort=wallet").text
+    assert wallets_shown(html) == ["V", "W", "X", "Y", "Z"]
+
+
+def test_every_column_order_is_stored_ahead_of_time():
+    """NFR-2: each column's order is built with the results, so a request only picks one."""
+    results = make_results()
+    assert set(results.orderings) == {"total_pnl", "roi", "realized_pnl", "unrealized_pnl", "win_rate", "wallet"}
+    with pytest.raises(TypeError):
+        results.orderings["total_pnl"] = ()  # read only: a request cannot change it
+
+
+# --- #35 criterion 3: "When the user sets a filter (market category or minimum number of trades),
+#     the system shall show only matching wallets." (minimum number of trades) ---
+
+
+def test_minimum_trades_filter_shows_only_wallets_with_enough_trades():
+    """Trades: X 40, Y 60, Z 8, W 4, V 100. At least 30 leaves Y, X and V, in PNL rank order."""
+    html = make_client().get("/leaderboard?min_trades=30").text
+    assert wallets_shown(html) == ["Y", "X", "V"]
+    assert row_cells(html, "V")[0] == "5"  # V keeps its rank of 5
+
+
+def test_minimum_trades_filter_combines_with_sort_and_window():
+    html = make_client().get("/leaderboard?sort=wallet&window=all&min_trades=8").text
+    assert wallets_shown(html) == ["V", "X", "Y", "Z"]  # W has 4 trades
+
+
+def test_minimum_trades_zero_or_blank_shows_everyone():
+    client = make_client()
+    assert wallets_shown(client.get("/leaderboard?min_trades=0").text) == ["Y", "X", "Z", "W", "V"]
+    assert wallets_shown(client.get("/leaderboard?min_trades=").text) == ["Y", "X", "Z", "W", "V"]
+
+
+def test_minimum_trades_filter_with_no_match_says_so():
+    html = make_client().get("/leaderboard?min_trades=1000").text
+    assert wallets_shown(html) == []
+    assert "No wallets in this ranking have at least 1000 trades." in html
+
+
+def test_minimum_trades_must_be_a_whole_number():
+    for bad in ("-1", "2.5", "abc"):
+        response = make_client().get(f"/leaderboard?min_trades={bad}")
+        assert response.status_code == 400
+        assert "min_trades must be a whole number of 0 or more" in response.text
+
+
+def test_links_keep_the_minimum_trades_filter():
+    """Sorting or changing window keeps the filter; the form keeps sort and window."""
+    html = make_client().get("/leaderboard?sort=roi&min_trades=30").text
+    assert 'href="?sort=wallet&amp;window=all&amp;min_trades=30"' in html  # column heading
+    assert 'href="?sort=roi&amp;window=30d&amp;min_trades=30"' in html  # window link
+    assert '<input type="hidden" name="sort" value="roi">' in html
+    assert 'name="min_trades" min="0" step="1" value="30"' in html
+
+
+# --- #35 criterion 4: "When the user selects a wallet, the system shall open that wallet's lookup page." ---
+
+
+def test_each_wallet_on_the_leaderboard_links_to_its_lookup_page():
+    html = make_client().get("/leaderboard?window=all").text
+    assert f'<a href="/wallet/{A["Y"]}?window=all">{A["Y"]}</a>' in html
+
+
+def test_selecting_a_wallet_opens_its_lookup_page_with_its_stored_figures():
+    """FR-8: following Y's link opens Y's page with Y's PNL rank, figures and ROI rank."""
+    client = make_client(win_rates={A["Y"]: Decimal("0.6")})
+    html = client.get("/leaderboard").text
+    link = re.search(rf'<a href="(/wallet/{A["Y"]}[^"]*)">', html).group(1)
+    page = client.get(link.replace("&amp;", "&"))
+    assert page.status_code == 200
+    assert f"<h1>Wallet {A['Y']}</h1>" in page.text
+    for text in ("PNL rank</th><td>1<", "ROI rank</th><td>1<", "1,000.00", "50.00%", "60.00%", "Trades in the window</th><td>60<"):
+        assert text in page.text
+
+
+def test_lookup_page_for_a_wallet_below_the_thresholds_says_it_has_no_roi_rank():
+    page = make_client().get(f"/wallet/{A['Z']}?window=all").text
+    assert "not ranked (below the minimum activity thresholds)" in page
+
+
+def test_lookup_page_links_back_to_the_leaderboard():
+    page = make_client().get(f"/wallet/{A['Y']}?window=all").text
+    assert 'href="/leaderboard?sort=total_pnl&amp;window=all"' in page
+
+
+def test_lookup_page_for_a_wallet_not_in_the_results_is_not_found():
+    client = make_client()
+    nobody = "0x" + "9" * 40  # well formed, not in the results
+    assert client.get(f"/wallet/{nobody}?window=all").status_code == 404
+    assert client.get(f"/wallet/{A['Y']}?window=7d").status_code == 404  # 7d has no stored results
+    assert client.get(f"/wallet/{A['Y']}?window=1y").status_code == 400
+
+
+def test_lookup_page_reads_stored_results_and_does_not_rank_again(monkeypatch):
+    """NFR-2 also holds for the lookup page."""
+    client = make_client()
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("a page request must not recompute rankings")
+
+    monkeypatch.setattr(leaderboard_results, "build_pnl_rankings", must_not_run)
+    monkeypatch.setattr(leaderboard_results, "build_roi_rankings", must_not_run)
+    assert client.get(f"/wallet/{A['Y']}?window=all").status_code == 200
+
+
+def test_win_rate_from_the_trading_metrics_reaches_the_page(
+    worked_example_trades, worked_example_resolutions, worked_example_latest_prices
+):
+    """End to end on the spec's wallet W with M1 resolved: trading_metrics (#118) gives 1 of 2, and the page shows 50.00%."""
+    from app.run_pipeline import run_pipeline
+    from services.positions import build_positions
+    from services.realized_pnl import compute_realized_pnl
+    from services.resolutions import set_status
+    from services.trading_metrics import compute_trading_metrics
+
+    as_of = datetime(2026, 4, 1, tzinfo=timezone.utc)  # after M1 resolves (2026-03-01)
+    positions = build_positions(worked_example_trades, as_of=as_of)
+    statuses = set_status(positions, worked_example_resolutions, as_of)
+    metrics = compute_trading_metrics(positions, statuses, compute_realized_pnl(positions, statuses), as_of)
+    rates = {wallet: m.win_rate for wallet, m in metrics.items()}
+    wallets = run_pipeline(worked_example_trades, worked_example_resolutions, as_of, worked_example_latest_prices).pnl_ranking
+    results = build_leaderboard_results(wallets, spec_config, as_of, "all", rates)
+    html = TestClient(create_app({"all": results})).get("/leaderboard").text
+    assert row_cells(html, "0xwallet_w")[-1] == "50.00%"
