@@ -119,7 +119,11 @@ PNL) separately (#128). An address that is not `0x` and 40 hexadecimal
 characters, or is not in the stored results, shows a message and keeps you on
 the page. The demo wallets have made up addresses: V is `0x111…1`, W `0x222…2`,
 X `0x333…3`, Y `0x444…4` and Z `0x555…5` (40 digits each). Only W has stored
-positions, A and B from the position spec's worked example. The page
+positions, A and B from the position spec's worked example. The wallet page also shows the
+wallet's trading behavior: win rate, average entry price, holding period,
+open and incomplete position counts and the market categories it traded
+(#129). W's values are the ranking spec's "Metrics for wallet W"; a dash means
+there is nothing to compute, never zero. The page
 is a FastAPI router (`create_router` in `src/app/leaderboard.py`), so the
 results API app (#130) can include it next to its JSON endpoints.
 

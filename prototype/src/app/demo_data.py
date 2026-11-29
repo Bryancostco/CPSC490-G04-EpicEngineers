@@ -31,6 +31,10 @@ position spec's worked example (tests/fixtures/pnl_worked_example.json, case
 m1_resolved), run through the pipeline: A (M1 YES) and B (M2 NO), both closed,
 realized 44.00 and -50.00, which add up to W's -6.00 above. The spec gives no
 positions for X, Y, Z or V, so their lookup pages say none are stored.
+
+Behavior (#129): W's trading behavior is computed from the same positions,
+with the categories the ranking spec's "Metrics for wallet W" adds (M1
+Politics, M2 Crypto; made up in the spec). The other wallets have none.
 """
 from __future__ import annotations  # allow modern type hints
 
@@ -90,8 +94,12 @@ def _wallet(
     )
 
 
-def demo_positions() -> dict[str, tuple]:
-    """Return wallet W's positions from the position spec's worked example, filed under W's demo address."""
+# Market categories the ranking spec's "Metrics for wallet W" adds for its example (made up there).
+demo_market_categories = {"M1": "Politics", "M2": "Crypto"}
+
+
+def _demo_pipeline_w():
+    """Run the pipeline once on the position spec's worked example (M1 resolved), filed under W's address."""
     from dataclasses import replace  # relabel the fixture's wallet
 
     from app.run_pipeline import load_worked_example  # the fixture, read the way the pipeline reads it
@@ -99,18 +107,39 @@ def demo_positions() -> dict[str, tuple]:
     from services.realized_pnl import compute_realized_pnl  # #110
     from services.resolutions import set_status  # #109
     from services.unrealized_pnl import compute_unrealized_pnl  # #111
+
+    trades, resolutions, _, prices = load_worked_example("m1_resolved")  # the case W's figures come from
+    trades = [replace(trade, wallet=demo_address["W"]) for trade in trades]  # the fixture's wallet is W
+    positions = build_positions(trades, as_of=demo_as_of)  # T = 2026-04-01, as in the ranking spec's example
+    statuses = set_status(positions, resolutions, demo_as_of)
+    realized = compute_realized_pnl(positions, statuses)
+    unrealized = compute_unrealized_pnl(positions, statuses, prices)
+    return positions, statuses, realized, unrealized, prices
+
+
+def demo_positions() -> dict[str, tuple]:
+    """Return wallet W's positions from the position spec's worked example, filed under W's demo address."""
     from services.wallet_positions import build_position_rows  # #128
 
-    trades, resolutions, as_of, prices = load_worked_example("m1_resolved")  # the case W's figures come from
-    trades = [replace(trade, wallet=demo_address["W"]) for trade in trades]  # the fixture's wallet is W
-    positions = build_positions(trades, as_of=as_of)
-    statuses = set_status(positions, resolutions, as_of)
-    return build_position_rows(
-        positions,
-        statuses,
-        compute_realized_pnl(positions, statuses),
-        compute_unrealized_pnl(positions, statuses, prices),
-        prices,
+    return build_position_rows(*_demo_pipeline_w())
+
+
+def demo_behavior() -> dict:
+    """Return wallet W's trading behavior, computed from the same worked example (#129).
+
+    Expected, from trader-ranking.md "Metrics for wallet W": win rate 50%,
+    average entry price 0.3429, Politics 58.3% of spend with PNL 44.00 and
+    Crypto 41.7% with -50.00, primary Politics, holding period mean and
+    median 35 days, no open or incomplete positions.
+    """
+    from services.entry_categories import compute_entry_and_categories  # #119
+    from services.trading_metrics import compute_trading_metrics  # #118
+    from services.wallet_behavior import build_wallet_behavior  # #129
+
+    positions, statuses, realized, unrealized, _ = _demo_pipeline_w()
+    return build_wallet_behavior(
+        compute_trading_metrics(positions, statuses, realized, demo_as_of),
+        compute_entry_and_categories(positions, realized, unrealized, demo_market_categories),
     )
 
 
