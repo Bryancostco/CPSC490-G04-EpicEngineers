@@ -16,7 +16,9 @@
     .flag { color: #b45309; }
     th a { color: inherit; }
     th[aria-sort] a { font-weight: 700; text-decoration: none; }
-    .filter { margin: 0.5rem 0 1rem; }
+    .filter, .search { margin: 0.5rem 0 1rem; }
+    .message { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 0.5rem 0.75rem; }
+    td a { word-break: break-all; }
     .filter input[type="number"] { width: 5rem; }
     .note { color: #4b5563; font-size: 0.9rem; margin-top: 1rem; }
   </style>
@@ -41,6 +43,15 @@
     <a href="{{ link(window=w.key) }}"{% if w.key == window.key %} aria-current="true"{% endif %}>{{ w.label }}</a>
     {% endfor %}
   </nav>
+
+  <form class="search" method="get" action="" role="search" aria-label="Look up a wallet">
+    <input type="hidden" name="window" value="{{ window.key }}">
+    <label>Look up a wallet:
+      <input type="text" name="address" placeholder="0x…" value="{{ entered }}" size="44" autocomplete="off">
+    </label>
+    <button type="submit">Open</button>
+  </form>
+  {% if search_message %}<p class="message" role="alert">{{ search_message }}</p>{% endif %}
 
   <form class="filter" method="get" action="" aria-label="Filter the leaderboard">
     <input type="hidden" name="sort" value="{{ sort }}">

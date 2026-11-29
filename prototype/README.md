@@ -111,7 +111,15 @@ Every column heading sorts the table (`?sort=` total_pnl, roi, realized_pnl,
 unrealized_pnl, win_rate or wallet), `?min_trades=N` keeps only wallets with at
 least N trades in the window, and clicking a wallet opens its lookup page at
 `/wallet/<address>` with its stored figures (#35). In the demo only wallet W
-has a win rate, the 50% from the ranking spec's worked example. The page
+has a win rate, the 50% from the ranking spec's worked example.
+
+The search box on either page opens a wallet's lookup page, which lists its
+open positions (mark price, unrealized PNL) and closed positions (realized
+PNL) separately (#128). An address that is not `0x` and 40 hexadecimal
+characters, or is not in the stored results, shows a message and keeps you on
+the page. The demo wallets have made up addresses: V is `0x111…1`, W `0x222…2`,
+X `0x333…3`, Y `0x444…4` and Z `0x555…5` (40 digits each). Only W has stored
+positions, A and B from the position spec's worked example. The page
 is a FastAPI router (`create_router` in `src/app/leaderboard.py`), so the
 results API app (#130) can include it next to its JSON endpoints.
 
