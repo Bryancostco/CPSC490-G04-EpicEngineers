@@ -1,4 +1,7 @@
-"""Leaderboard page, P1 of the dashboard (#126, #127, #35, dashboard spec FR-2 to FR-7).
+"""Leaderboard page P1 and wallet lookup page P2 of the dashboard (#126, #127, #35, #128).
+
+Dashboard spec FR-1 to FR-13: the leaderboard (FR-2 to FR-8) and the wallet
+lookup page with its search and its open and closed positions (FR-9 to FR-13).
 
 Run from prototype/:  python src/app/leaderboard.py
 Opens the page on http://127.0.0.1:8000/leaderboard with the demo wallets from
@@ -18,6 +21,7 @@ JSON endpoints. It lives at /leaderboard so it does not clash with that app's /.
 """
 from __future__ import annotations  # allow modern type hints
 
+import re  # check the shape of a wallet address
 import sys  # the import path when run as a script
 from decimal import ROUND_HALF_UP, Decimal  # round only when displaying (NFR-4)
 from pathlib import Path  # find prototype/src and the templates from this file
@@ -28,7 +32,7 @@ from urllib.parse import quote, urlencode  # build the page's links
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # prototype/src
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request  # noqa: E402  the web framework
-from fastapi.responses import HTMLResponse, RedirectResponse  # noqa: E402  page and landing redirect
+from fastapi.responses import HTMLResponse, RedirectResponse  # noqa: E402  pages and redirects
 from fastapi.templating import Jinja2Templates  # noqa: E402  server rendered Jinja pages
 
 from services.leaderboard_results import (  # noqa: E402  stored results and the approved windows
@@ -48,6 +52,15 @@ EMPTY = "—"  # shown when a figure has nothing to divide, never as zero
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"  # src/app/templates
 LEADERBOARD_PATH = "/leaderboard"  # where the page is served
 WALLET_PATH = "/wallet/{address}"  # one wallet's lookup page, opened from a leaderboard row (#35)
+WALLET_SEARCH_PATH = "/wallet"  # the lookup page's own search box submits here (#128)
+
+# A Polygon wallet address: 0x and 40 hexadecimal characters (dashboard spec FR-10).
+ADDRESS_PATTERN = re.compile(r"0x[0-9a-fA-F]{40}")
+MALFORMED_MESSAGE = (
+    "“{entered}” is not a wallet address. A wallet address starts with 0x "
+    "followed by 40 characters from 0 to 9 and a to f."
+)
+NOT_FOUND_MESSAGE = "No stored results for wallet {entered} in {window}."
 
 # The sort choices on the page. Total PNL and ROI show the two rankings (FR-4, FR-5);
 # the other columns reorder the PNL ranking's wallets (#35).
@@ -113,6 +126,12 @@ def parse_min_trades(value: str | None) -> int | None:
     return int(text)
 
 
+def normalize_address(entered: str) -> str | None:
+    """Return the address in lower case if it is shaped like a wallet address, else None (FR-10)."""
+    text = entered.strip()
+    return text.lower() if ADDRESS_PATTERN.fullmatch(text) else None
+
+
 def wallet_link(address: str, window: str) -> str:
     """Return the lookup page address for a wallet, in the window the client is looking at."""
     return WALLET_PATH.format(address=quote(address, safe="")) + "?" + urlencode({"window": window})
@@ -140,19 +159,21 @@ def create_router(
     templates = _templates()
     router = APIRouter(tags=["Dashboard pages"])
 
-    @router.get(LEADERBOARD_PATH, response_class=HTMLResponse)
-    def leaderboard(
-        request: Request,
-        sort: str = sort_total_pnl,
-        window: str = default_window,
-        min_trades: str | None = None,
-    ) -> HTMLResponse:
-        """Show the column order, window and filter the client picked (FR-2, FR-4 to FR-7)."""
-        if sort not in sort_choices:  # reject unknown values instead of guessing
-            raise HTTPException(status_code=400, detail=f"sort must be one of {', '.join(sort_choices)}")
+    def find_wallet(entered: str, window: str) -> tuple[str | None, str | None, int]:
+        """Look up an entered address: (address, None, 200) if stored, else (None, message, status code)."""
+        address = normalize_address(entered)
+        if address is None:  # FR-10 and #36: a clear message, not an error page
+            return None, MALFORMED_MESSAGE.format(entered=entered.strip()), 400
+        results = stored.get(window)
+        if results is None or results.pnl_row(address) is None:  # well formed but not in the stored results
+            return None, NOT_FOUND_MESSAGE.format(entered=address, window=WINDOWS_BY_KEY[window].description), 404
+        return address, None, 200
+
+    def check_window(window: str) -> None:
         if window not in WINDOW_KEYS:  # only the approved windows, no custom range
             raise HTTPException(status_code=400, detail=f"window must be one of {', '.join(WINDOW_KEYS)}")
-        minimum = parse_min_trades(min_trades)  # None when no filter is set
+
+    def render_leaderboard(request, sort, window, minimum, search_message=None, entered="", status_code=200):
         results = stored.get(window)  # None when this window has not been computed
         rows = ()  # nothing to list until the window has results
         if results is not None:
@@ -176,37 +197,86 @@ def create_router(
                     changes.get("sort", sort), changes.get("window", window), changes.get("min_trades", minimum)
                 ),
                 "wallet_link": lambda address: wallet_link(address, window),
+                "search_message": search_message,
+                "entered": entered,
                 "source_note": source_note,
             },
+            status_code=status_code,
         )
 
-    @router.get(WALLET_PATH, response_class=HTMLResponse)
-    def wallet_lookup(request: Request, address: str, window: str = default_window) -> HTMLResponse:
-        """Open one wallet's lookup page from its leaderboard row (#35, dashboard spec FR-8).
-
-        It shows the wallet's stored leaderboard figures for the window. The open
-        and closed positions table belongs to the wallet lookup work (#128).
-        """
-        if window not in WINDOW_KEYS:  # only the approved windows
-            raise HTTPException(status_code=400, detail=f"window must be one of {', '.join(WINDOW_KEYS)}")
-        results = stored.get(window)  # None when this window has not been computed
-        row = results.pnl_row(address) if results is not None else None  # stored figures, never recomputed
-        if row is None:  # not in the stored rankings for this window
-            raise HTTPException(status_code=404, detail="This wallet is not in the stored leaderboard results for this window.")
-        roi_row = results.roi_row(address)  # None when not eligible for the ROI ranking
+    def render_wallet(request, window, address=None, search_message=None, entered="", status_code=200):
+        results = stored.get(window)
+        row = results.pnl_row(address) if (results is not None and address) else None
+        positions = results.positions_for(address) if row is not None else None
         return templates.TemplateResponse(
             request,
             "wallet.html",
             {
                 "results": results,
                 "row": row,
-                "roi_row": roi_row,
-                "win_rate": results.win_rate(address),
+                "roi_row": results.roi_row(address) if row is not None else None,
+                "win_rate": results.win_rate(address) if row is not None else None,
+                "positions": positions,
+                "open_positions": tuple(p for p in positions or () if p.is_open),
+                "closed_positions": tuple(p for p in positions or () if not p.is_open),
                 "window": WINDOWS_BY_KEY[window],
+                "search_path": WALLET_SEARCH_PATH,
+                "search_message": search_message,
+                "entered": entered,
                 "back_link": LEADERBOARD_PATH + page_link(sort_total_pnl, window, None),
                 "source_note": source_note,
             },
+            status_code=status_code,
         )
+
+    @router.get(LEADERBOARD_PATH, response_class=HTMLResponse)
+    def leaderboard(
+        request: Request,
+        sort: str = sort_total_pnl,
+        window: str = default_window,
+        min_trades: str | None = None,
+        address: str | None = None,
+    ):
+        """Show the column order, window and filter the client picked (FR-2, FR-4 to FR-7).
+
+        With ?address=, it is the dashboard's wallet search (FR-1, FR-9): a stored
+        wallet opens its lookup page; anything else keeps the client on this page
+        with a message (FR-10).
+        """
+        if sort not in sort_choices:  # reject unknown values instead of guessing
+            raise HTTPException(status_code=400, detail=f"sort must be one of {', '.join(sort_choices)}")
+        check_window(window)
+        minimum = parse_min_trades(min_trades)  # None when no filter is set
+        if address is not None and address.strip():  # the search box was used
+            found, message, status_code = find_wallet(address, window)
+            if found is not None:  # FR-9: open the wallet's page
+                return RedirectResponse(wallet_link(found, window), status_code=303)
+            return render_leaderboard(request, sort, window, minimum, message, address.strip(), status_code)
+        return render_leaderboard(request, sort, window, minimum)
+
+    @router.get(WALLET_SEARCH_PATH, response_class=HTMLResponse)
+    def wallet_search(request: Request, address: str = "", window: str = default_window, current: str = ""):
+        """The lookup page's own search box (FR-9, FR-10): open the entered wallet, or stay with a message."""
+        check_window(window)
+        if not address.strip():  # nothing entered: stay where the client was
+            return render_wallet(request, window, normalize_address(current))
+        found, message, status_code = find_wallet(address, window)
+        if found is not None:
+            return RedirectResponse(wallet_link(found, window), status_code=303)
+        return render_wallet(request, window, normalize_address(current), message, address.strip(), status_code)
+
+    @router.get(WALLET_PATH, response_class=HTMLResponse)
+    def wallet_lookup(request: Request, address: str, window: str = default_window):
+        """One wallet's lookup page (FR-8, FR-9, FR-12, FR-13): stored figures and open and closed positions.
+
+        An address that is malformed or not stored shows the search box with a
+        clear message instead of an error page (#36).
+        """
+        check_window(window)
+        found, message, status_code = find_wallet(address, window)
+        if found is None:
+            return render_wallet(request, window, None, message, address, status_code)
+        return render_wallet(request, window, found)
 
     return router
 
@@ -234,6 +304,7 @@ def main() -> int:
     from app.demo_data import (  # demo rows
         demo_as_of,
         demo_note,
+        demo_positions,
         demo_win_rates,
         demo_window,
         spec_config,
@@ -241,7 +312,7 @@ def main() -> int:
     )
 
     results = build_leaderboard_results(  # once, ahead of any page request
-        spec_example_wallets(), spec_config, demo_as_of, demo_window, demo_win_rates
+        spec_example_wallets(), spec_config, demo_as_of, demo_window, demo_win_rates, demo_positions()
     )
     note = demo_note  # this run shows the demo wallets, so say so on the page
     app = create_app({demo_window: results}, note)  # the other windows show "not computed yet"
