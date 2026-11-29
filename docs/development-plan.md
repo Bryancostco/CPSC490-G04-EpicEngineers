@@ -82,11 +82,14 @@ the instructor before it is final.
 
 We use assistants to draft specification and design documents, diagrams,
 prototype code and tests, pull request descriptions, and review comments.
-The proposal's argument (the abstract and §1 to §3, §5 and §6) is our own
-writing, as the course template requires; an assistant may suggest
-structure or check it, but does not write it. An assistant may draft the
-short §4 index entries and the §8 reference entries, which the pull
-request's author rewrites or confirms in their own words before merge.
+The course template first said the proposal's prose must be our own
+writing. Kyoung changed that rule in class the week of Nov 2, 2026: an
+assistant may now help write the proposal too (#152). So an assistant may
+draft any section of the proposal, under three conditions. The pull
+request's author reads every sentence and can defend it at the sprint
+meeting. The facts, numbers and citations in it are checked against their
+source. And §7 AI Usage records which sections were AI assisted and how
+much.
 `CLAUDE.md` and `docs/project-context.md` give every teammate's assistant the
 same starting facts.
 
@@ -128,4 +131,6 @@ risk: we move it to an issue.
 | Code, issues, board and CI | This GitHub repository and its project board | Bryan Orozco |
 | Diagrams | Mermaid, with sources in `docs/design/diagrams/` | Bryan Orozco |
 | Proposal export to Word | pandoc with `proposal/reference.docx` | Leila De Belen |
-| Languages, frameworks and services for the prototype | Not chosen yet; decided in #52 and recorded in proposal §4 and `CLAUDE.md` | Bryan Orozco |
+| PNL pipeline | Python 3.12 running outside Snowflake, decided Nov 5, 2026 in #52 | Bryan Orozco |
+| Results storage | SQLite file through Python's `sqlite3`, decided Nov 28, 2026 in #177 | Kyle Quach |
+| Dashboard framework | FastAPI with Jinja templates, decided Nov 29, 2026 in #126 | Leila De Belen |

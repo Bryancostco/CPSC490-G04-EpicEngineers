@@ -33,3 +33,6 @@ proposal/*.docx
 # and the worked example's output
 !proposal/reference.docx
 !proposal/example-proposal.docx
+
+# Generated SQLite databases
+prototype/results.db

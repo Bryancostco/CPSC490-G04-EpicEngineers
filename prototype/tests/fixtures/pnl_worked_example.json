@@ -67,5 +67,14 @@
   "as_of": {
     "m1_unresolved": "2026-02-25T00:00:00+00:00",
     "m1_resolved": "2026-04-01T00:00:00+00:00"
+  },
+  "_latest_prices_source": "Fixture value from the spec's worked example ('latest YES price 0.55'), used for #111 until open question Q3 (#107) says which table and column hold the latest price.",
+  "latest_prices": {
+    "M1_YES": "0.55"
+  },
+  "_market_categories_source": "Fixture values from docs/specs/trader-ranking.md's 'Metrics for wallet W' ('M1 is in category Politics and M2 in Crypto', both made up), used for #119 until open question Q3 (#115) says which table and column hold a market's category.",
+  "market_categories": {
+    "M1": "Politics",
+    "M2": "Crypto"
   }
 }

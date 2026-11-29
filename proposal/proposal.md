@@ -8,7 +8,7 @@ CPSC 490 Undergraduate Seminar in Computer Science — Proposal for Capstone Pro
 **Proposal Date:** 2026-11-29  
 
 ## 0. Abstract  
-Polymarket generates large amounts of on-chain trading activity based on real-world events. However, Polymarket’s raw blockchain data is not able to account for profits and losses. In this project, we will use SonarX’s Polygon blockchain data to build a profit and loss (PNL) accounting tool for Polymarket. We will parse on-chain trades, match positions to resolutions, and compute the realized and unrealized PNL for each wallet. We will then rank the top traders and see what drives their edge. The final deliverable will be a working dashboard that showcases these top traders and trading patterns. The sections below will cover the problems, our goals to fix them, the outcome of our project, and our timeline. This project is significant because by doing this we are addressing the issue of raw data not being able to represent profits and losses, as well as discovering the drive behind successful traders. 	
+Polymarket is a prediction market on the Polygon blockchain where users trade shares in the outcomes of real world events [1]. Every trade is public on chain, but the raw records show what a wallet bought and sold, not how much it gained or lost, and the sites that rank Polymarket traders show who profits most without explaining what drives a trader's results. In this project, sponsored by SonarX, we build a profit and loss (PNL) accounting tool for Polymarket on SonarX's Polygon blockchain data in Snowflake. A Python pipeline reads Polymarket trades and market resolutions, groups each proxy wallet's trades into positions, matches every sale against the oldest shares bought first, and computes realized and unrealized PNL with exact decimal arithmetic. We check the computed PNL for a sample of at least 25 wallets against Predicts.guru and Polymarket Analytics, rank wallets by total PNL and by return on investment, and measure the trading behaviors that separate the top 100 traders from all other wallets. A client facing dashboard, with a leaderboard and a wallet lookup page, is built to answer the questions our SonarX mentor approved, with every page loading in under 3 seconds on our demo data. This semester we wrote a specification for each goal, designed the architecture, data model, data flow and pipeline, and built a prototype whose position builder and resolution matching pass tests taken from a worked example computed by hand. Next semester, in CPSC 491, we complete the pipeline on SonarX's data, validate it, and build and demonstrate the dashboard. The sections below cover related work and the problems we address, our goals and approach, the environment, specifications and designs, the expected outcomes, the spring timeline, and our use of AI tools.
 
 ## 1. Introduction  
 Polymarket is a real-world events-based prediction market platform where users trade the outcomes of events [1]. This market is not structured as typical gambling because instead of betting against a house, a user will trade contracts with other users, which determines if they profit off of their contracts [1]. The system of Polymarket works off “Yes”, if they think this event will happen, and “No”, if they think it will not [1]. Users profit a dollar for every correct bid minus how much they already paid for the contract, though they lose the money they paid if incorrect [1]. For example if a user thinks an event will happen, they will put in a buy for $0.70. Another user will then sell them the “Yes” for $0.70 for certain reasons, one potentially being because they do not think it will happen. If the first user is correct, they gain $0.30, but lose $0.70 if the event does not happen. Polygon is “a global network of aggregated blockchains” [2]. Polygon is a network that Polymarket is built upon because anyone with internet can participate, users can control their own funds, all activity done is publicly verifiable onchain, and it enables quick, low-cost transactions [3]. Our project will use SonarX's Polygon blockchain data to build a profit and loss accounting tool for Polymarket. We will be creating a dashboard tool that identifies the top traders, and what drives their edge. 
@@ -22,12 +22,14 @@ One problem we encounter when building this project is that Polymarket’s block
 ### 1.1 Related Work
 | Existing approach | What it does | Pros | Cons | Why ours differs |
 |---|---|---|---|---|
-| Polymarket Analytics  |“Real-time analytics for Polymarket prediction markets. Track whale wallets and insider-sized trades, follow the traders with the best P&L, pull historical price data on any market, and see open interest and volume across every event” [4].  | Has a whale tracker that allows people to see large trades, and allows them to understand its positioning, and detects unusual activity [4]. People can look up other user’s positions and their own portfolio [4]. Market data is updated regularly [4].  | “The data is pulled from third-party APIs and blockchain sources”, meaning data can be delayed or not completely accurate. Tracking the whale wallets does not guarantee users land a successful trade as well [4].   | *Will discover after meeting with mentor  |
-| Predicts.guru  | “Predicts.guru provides free wallet analytics based on public Polymarket trading data. Review profit and loss, win rate, markets traded, and open positions” [5]. | Users can use website for free with no sign-up needed [5]. Users can compare wallets side-by-side for easier access [5].  | “Only public Polymarket activity is covered. A trader using several addresses appears as separate wallets, transfers between addresses are not linked, and trading on other venues is out of scope” [5].  | *Will discover after meeting with mentor  |
-| Polycopy   | “Mirror traders and strategies on the best copy trading platform for Polymarket” [6].  | No experience is needed, which is useful for first time users of Polymarket [6]. Has bots to make it easier to copy traders, and strategies [6]. Also has paper bots to simulate trade [6].  | If the bot is mirroring a trader that is losing money, the user will also lose money [6]. | *Will discover after meeting with mentor  |
-| Polytrackhq.app  | “The #1 Polymarket whale tracker. Follow smart money traders with proven 60%+ win rates. Real-time wallet tracking, P&L analytics, and instant alerts when whales make moves” [7]. | Allows for whale tracking and the ability to mirror traders on the same platform [7]. Users are able to monitor the market  in real time [7]. | Mirroring successful traders does not guarantee users make a profit [7]. Users are dependent on trades of other Polymarket users [7].  | *Will discover after meeting with mentor  |
+| Polymarket Analytics  |“Real-time analytics for Polymarket prediction markets. Track whale wallets and insider-sized trades, follow the traders with the best P&L, pull historical price data on any market, and see open interest and volume across every event” [4].  | Has a whale tracker that allows people to see large trades, and allows them to understand its positioning, and detects unusual activity [4]. People can look up other user’s positions and their own portfolio [4]. Market data is updated regularly [4].  | “The data is pulled from third-party APIs and blockchain sources”, meaning data can be delayed or not completely accurate. Tracking the whale wallets does not guarantee users land a successful trade as well [4].   | We compute PNL from SonarX's own Polygon data with a stated method (first in, first out cost basis, defined in §4), and we use this site as one of our two benchmarks for checking our numbers. |
+| Predicts.guru  | “Predicts.guru provides free wallet analytics based on public Polymarket trading data. Review profit and loss, win rate, markets traded, and open positions” [5]. | Users can use website for free with no sign-up needed [5]. Users can compare wallets side-by-side for easier access [5].  | “Only public Polymarket activity is covered. A trader using several addresses appears as separate wallets, transfers between addresses are not linked, and trading on other venues is out of scope” [5].  | Like this site we report PNL, win rate and positions per wallet, but we also rank wallets and measure the behaviors behind their results. It is our second benchmark. We share its limit of treating each address as its own wallet; linking addresses to their owner is SonarX's Phase 2. |
+| Polycopy   | “Mirror traders and strategies on the best copy trading platform for Polymarket” [6].  | No experience is needed, which is useful for first time users of Polymarket [6]. Has bots to make it easier to copy traders, and strategies [6]. Also has paper bots to simulate trade [6].  | If the bot is mirroring a trader that is losing money, the user will also lose money [6]. | We do not place or copy trades. We explain past results, so a reader can judge a trader's record before deciding to follow anyone. |
+| Polytrackhq.app  | “The #1 Polymarket whale tracker. Follow smart money traders with proven 60%+ win rates. Real-time wallet tracking, P&L analytics, and instant alerts when whales make moves” [7]. | Allows for whale tracking and the ability to mirror traders on the same platform [7]. Users are able to monitor the market  in real time [7]. | Mirroring successful traders does not guarantee users make a profit [7]. Users are dependent on trades of other Polymarket users [7].  | Instead of real time alerts on large trades, we analyze a 12 month history to show which behaviors separate the top 100 traders from all other wallets. |
 
-While there are many competitors, and some recognized in the table above, our project wants to use a more industrial take on Polymarket, rather than only a bot-trading tool. The first two projects in the table analyze the wallets of top traders, while the other competitors focus on users using bot trading. When reviewing the table, it is clear that our project will be achieving the same goal of those that already exist, which is wallet lookup. But, with the websites that are already made, and the raw data from Polymarket, their data will help our PNL tool compute and explain the wallets that already exist to allow users to understand the wallets being traded, the profits and losses that are open and closed, and what drives the successful traders. As projects cited as [4] and [7] in the table above demonstrate, there is a common theme present within their advantages which is they review whale trading, to which our tool would be built to excel in documenting. When reviewing the table of the cons of projects cited [6] and [7], we see that users depend on bots and mirroring. Our project would be used to help users read the raw trade data easily with our dashboard, allowing users to understand the current state of the wallets and how profits and losses happen to traders in Polymarket. 
+The four tools in the table fall into two groups. Polymarket Analytics and Predicts.guru are lookup tools: they show a wallet's profit and loss, its open positions and how it ranks [4], [5]. Polycopy and PolyTrack are following tools: they track large or successful traders and let users copy their trades, often in real time [6], [7]. Both groups answer the question of who is making money. None of the descriptions quoted in the table says how a wallet's profit and loss is calculated or why the top traders do better than everyone else, and with the following tools, copying a trader who starts losing means losing money too [6], [7].
+
+Our project differs from each of them in three ways. First, the method is stated. Our PNL comes from SonarX's Polygon data through rules we publish in §4, so a client can see how every number was reached. The lookup tools note limits in their own data: figures pulled from third party sources that can be delayed [4], and addresses of one trader that are never linked [5]. Second, we treat the lookup tools as benchmarks rather than rivals: Objective 1.4 compares our PNL for at least 25 wallets with Predicts.guru and Polymarket Analytics and explains every difference. Third, we go past the leaderboard. Goal 2 measures win rate, average entry price, market categories and holding period for every ranked wallet and compares the top 100 traders with all others, which is the question the following tools leave to the user when they ask them to copy a trader. All of this is shown in a dashboard built for SonarX's clients, so the tool serves SonarX's business rather than individual bettors.
 
 ### 1.2 Problem Statements
 | Problem | Addressed by |
@@ -36,6 +38,14 @@ While there are many competitors, and some recognized in the table above, our pr
 | P2 - Our competitors show who is profiting the most, but not the drive behind traders.  | Goal 2 |
 | P3 - SonarX needs to visualize trader PNL for potential clients. | Goal 3 |
 | P4 - Competitors of SonarX are building similar dashboards, we want SonarX to stay competitive.  | Goal 1,2,3 |
+
+**P1.** Polymarket's blockchain data records each wallet's trades, but it does not say how much the wallet gained or lost. A position can be bought in several parts, partly sold, and held until its market resolves, so profit and loss has to be reconstructed from many records before it means anything. Goal 1 addresses this problem.
+
+**P2.** The tools that exist rank traders by profit but do not show what drives that profit. A reader can see who is at the top of a leaderboard but not whether the result comes from many good trades, one lucky bet, early entry or a particular kind of market. Goal 2 addresses this problem.
+
+**P3.** SonarX needs to show trader profit and loss to its clients, and not every client works with raw data or SQL. Without a visual way to read the results, the data is hard for those clients to use. Goal 3 addresses this problem.
+
+**P4.** SonarX's competitors are building similar prediction market dashboards, and demand for prediction market analytics from institutions is growing. SonarX needs a comparable product built on its own data to stay competitive. All three goals address this problem together.
 
 ## 2. Goals and Objectives
 
@@ -85,7 +95,53 @@ The implementation stack and tooling are detailed in §4.
 
 ## 4. Required Environment, Resources, and Planned Activities
 
-Our project will run its queries on Snowflake, which is the main warehouse SonarX uses for its Polygon blockchain data, as confirmed at our kickoff meeting with SonarX. SonarX allows us to use open source tools and libraries. The PNL pipeline is written in Python and runs outside Snowflake: it reads trades and market resolutions through the Snowflake Python connector, and builds positions, FIFO lots and profit and loss in Python using exact decimals, so the worked examples in our specifications become automated tests directly. We chose this over computing PNL in SQL inside Snowflake, where FIFO matching across partial sales is hard to express and to test, and over Python running inside Snowflake, which depends on what SonarX's account allows. Where the computed results are stored and which framework the dashboard uses have not been chosen yet; we will record them in this section once the team decides. [[task:#52]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52 "Record the chosen prototype stack in CLAUDE.md and proposal §4")
+### Environment and resources
+
+This part lists every tool and resource the project depends on and why we chose it. Most of the environment was fixed by our sponsor or by the course; the rest follows from how the PNL pipeline is built, decided on November 5, 2026, and from where results are stored, decided on November 28, 2026. The dashboard framework is still open. [[task:#52]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52 "Record the chosen prototype stack in CLAUDE.md and proposal §4")
+
+#### Data: SonarX's Polygon blockchain data in Snowflake
+
+All of our input data comes from SonarX's Polygon blockchain data, which holds Polymarket's trades and market resolutions. SonarX keeps this data in Snowflake, its main data warehouse, and our mentor confirmed at the kickoff meeting that our queries run there. Using SonarX's warehouse is a requirement of the project rather than a choice: the point of the tool is to show what SonarX's own data can answer for its clients. Phase 1 covers the last 12 months of Polygon data, a window our mentor set on October 20 and said could be extended later. [[task:#20]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20 "SNX-1 Kickoff Meeting Notes (Oct 6, 2026)")
+
+#### Access: SonarX's Slack channel and Snowflake credentials
+
+Questions about tables and columns go to SonarX's data owner in the SonarX Slack channel, and SonarX issues Snowflake credentials and the schema documents for the Polymarket tables through that channel. Credentials for all four members are still being arranged. Until they arrive, the prototype is built and tested on fixtures, and the one test that needs a live connection is skipped. [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153 "Get SonarX console access and Snowflake credentials for all four members")
+
+#### Language: Python 3.12, running outside Snowflake
+
+The PNL pipeline is written in Python 3.12 and runs on our own machines, not inside Snowflake. We considered three options. Computing PNL in SQL inside Snowflake was rejected because matching sales against the oldest shares bought first, across partial sales, is hard to express and harder to test in SQL. Running Python inside Snowflake was rejected because it depends on what SonarX's account allows us to deploy. Python outside Snowflake reads the data once and keeps every rule in ordinary code, where the worked examples in our specifications become automated tests directly. SonarX allows open source tools and libraries, so nothing here needs a license.
+
+#### Libraries: the Snowflake connector, exact decimals and local settings
+
+The pipeline reads trades and resolutions through `snowflake-connector-python`, the connector Snowflake publishes for Python, pinned to version 5.2.0 in `prototype/requirements.txt` so every member and CI install the same build. Prices, share counts and profit and loss are held in Python's built in `decimal.Decimal` type and never in floating point, because binary floating point cannot represent most cent amounts exactly, and small rounding errors summed over thousands of trades would make our totals disagree with the benchmarks we validate against. `python-dotenv` loads a local, untracked `.env` file so each member can supply Snowflake settings without putting them in the code. [[task:#62]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/62 "Wire prototype v0 infrastructure: project skeleton and Snowflake connection")
+
+#### Configuration and secrets
+
+Snowflake connection settings, including the password, are supplied only through environment variables, and the repository holds only `.env.example` with placeholder values. The implementation design forbids hardcoding a password or writing it to logs, screenshots, error messages or documentation, and the repository harness, which runs on every pull request, fails if a secret is committed. This keeps SonarX's credentials out of a repository that our instructor and classmates can read. [[task:#61]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/61 "Write docs/design/implementation.md (module layout, configuration, build order)")
+
+#### Testing: pytest on fixtures
+
+Tests are written with `pytest`, pinned to version 9.2.0, and live in `prototype/tests/`. Unit tests run on small fixtures, including the worked example in the PNL specification, whose expected results were computed by hand, so each functional requirement has a test that fails if its rule is removed. An integration test runs a smoke query against Snowflake when credentials are present and is skipped otherwise. We chose pytest because it is the standard test runner for Python and needs no extra setup to collect plain test functions.
+
+#### Repository, board and continuous integration: GitHub
+
+The code, specifications, designs and this proposal live in one GitHub repository, and our work is tracked as GitHub issues on a project board, with goals as epics and objectives as user stories, as the course requires. GitHub Actions runs three required checks on every pull request into our integration branch and our main branch: the repository harness, the prototype build and tests on Python 3.12, and a check that the pull request links its issue and discloses AI use. Branch protection requires those checks to pass, the branch to be up to date, and one approval from a teammate who did not write the change before anything merges. A workflow we added also closes the linked issues when a pull request merges into our integration branch, which GitHub does not do on its own. [[task:#82]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/82 "Bring repo in line with Sprint 3 instructions: auto close, issue chain, §4 prose")
+
+#### Documents and the Word export: Markdown, Mermaid and pandoc
+
+Every specification and design is a Markdown document in `docs/`, and most diagrams are written in Mermaid, as text files in `docs/design/diagrams/`, so they are versioned and reviewed like code. This proposal is written in Markdown as well and converted to the course Word template with pandoc and the course's filter, which is how it is submitted.
+
+#### AI assistant: Claude
+
+The team uses Claude, from Anthropic, through Claude Code and the Claude app, to draft documents, code and tests. Every commit an assistant helped write carries an `Assisted-by` trailer, and every change still passes the same review and checks as any other. §7 describes what the assistant did for each artifact and how we verified it.
+
+#### Result storage: SQLite
+
+The pipeline writes its computed rankings and wallet summaries to a SQLite database file, through `sqlite3` in Python's standard library, and the dashboard reads only from that file. We decided this on November 28, 2026, because the dashboard specification requires every page to load in under 3 seconds and to read results computed ahead of time rather than recomputing them. A SQLite read of a few hundred precomputed rows takes milliseconds on the same machine, needs no server, password or network connection, costs nothing, and runs in continuous integration with an in memory database, so the storage code is tested like the rest of the pipeline. Figures are stored as text and read back as `decimal.Decimal`, so the value on a page is exactly the value the calculation produced. We rejected writing results back into Snowflake for the prototype: SonarX shares its data read only, so it would need a Snowflake account of our own, every page load would spend warehouse compute, and resuming a suspended warehouse adds its startup time to the first page load. A hosted database such as PostgreSQL remains an option for CPSC 491 if the dashboard is deployed for several users; because the dashboard will read results through a small set of read functions, changing the store would not change the pages. [[task:#177]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/177 "Record the result storage decision (SQLite)") [[task:#131]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/131 "Precompute rankings and wallet summaries so pages read stored results")
+
+#### Dashboard framework: FastAPI
+
+The dashboard pages are built with FastAPI, a Python web framework, as server rendered pages from Jinja templates and run with the `uvicorn` server. Leila De Belen, who builds the dashboard pages, narrowed the choice to Flask or FastAPI on November 28, 2026, and chose FastAPI on November 29, 2026. FastAPI is the framework the results API in #130 is written in, so the leaderboard page is a FastAPI router that can be served from the same app as the JSON endpoints, with one framework, one server and one set of dependencies for the whole dashboard. It is plain Python, so the dashboard uses the same language as the pipeline, and FastAPI's test client lets `pytest` check each page requirement in continuous integration, with no browser and no credentials. We kept Flask as the alternative: it also fits and is slightly simpler for pages alone, but it would mean a second web framework next to the FastAPI results API. Whatever the framework, the pages must render the leaderboard and wallet lookup pages described in the dashboard specification and the page flow design, read precomputed results rather than recomputing them, and load every page in under 3 seconds on our demo data. [[feature:#100]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/100 "Results API that serves the dashboard pages") [[task:#130]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/130 "Serve leaderboard and wallet results from precomputed tables") [[task:#132]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/132 "Measure every page's load time on the demo data and record the results")
 
 ### Specification and design documents
 
@@ -571,8 +627,10 @@ The dashboard question list, [`docs/specs/dashboard-questions.md`](../docs/specs
 
 ### Dashboard Questions (Objective 3.1, #34)
 
-**Status:** Draft, awaiting mentor approval
+**Status:** Approved by the mentor on November 5, 2026, with the changes below. Strategy labels (Section 4, item 3) are still open.
+
 **Parent:** Goal 3 (#33)
+
 **Related:** Performance requirement in #37
 
 **1. Purpose**
@@ -583,48 +641,55 @@ This document lists the questions clients want the PNL dashboard to answer. For 
 
 | Page | Purpose |
 |------|---------|
-| **P1. Trader Leaderboard** | Rank wallets by PNL over a selectable time window |
+| **P1. Trader Leaderboard** | Rank wallets by PNL over a selectable time window, with a consistency metric for each wallet |
 | **P2. Trader Profile** | Drill-down on a single wallet: PNL history, positions, trades |
-| **P3. Markets & Strategies** | Break down returns by market, category, and strategy |
+| **P3. Markets & Strategies** | Break down returns by market, category, and strategy. Showing all wallets together (Q8) is a stretch goal. |
 | **P4. Early Movers** | Identify wallets that are consistently early on winning outcomes |
 
 **3. Client questions**
 
 Source column: **Mentor** = from mentor guidance (#20), **Proposed** = added by the team for mentor review.
+Status column: result of the mentor's review on November 5, 2026.
 
-| ID | Question | Data that answers it | Page | Source |
-|----|----------|----------------------|------|--------|
-| Q1 | Who are the most profitable traders over a given window? | Per-wallet realized PNL, unrealized PNL, total PNL, return on investment (ROI), and win rate (share of closed positions that were profitable), aggregated over the selected date range; trade timestamps | P1 | Mentor |
-| Q2 | What markets and strategies drive their returns? | Per-wallet PNL grouped by market, market category, and strategy label; position sizes and holding periods | P3 (linked from P2) | Mentor |
-| Q3 | Which wallets are consistently early on winning outcomes? | Entry timestamp and entry price per position vs. market open, price path, and resolution time; resolved outcome per position | P4 | Mentor |
-| Q4 | How consistent is a trader's profitability, or is it driven by a few big wins? | Per-position PNL distribution, win rate, PNL by period, largest-win share of total PNL | P2 | Proposed |
-| Q5 | How much capital does a trader deploy, and what return do they earn on it? | Position sizes, capital at risk over time, PNL divided by capital deployed | P1, P2 | Proposed |
-| Q6 | How does a trader's PNL change over time? | Cumulative realized and unrealized PNL time series per wallet | P2 | Proposed |
-| Q7 | What is a trader currently holding, and how much is unrealized? | Open positions, current mark price, unrealized PNL, linked market resolution date | P2 | Proposed |
-| Q8 | Which markets or categories are the most profitable for traders overall? | PNL and volume aggregated across all wallets by market and category | P3 | Proposed |
+| ID | Question | Data that answers it | Page | Source | Status |
+|----|----------|----------------------|------|--------|--------|
+| Q1 | Who are the most profitable traders over a given window, and how consistent are they? | Per-wallet realized PNL, unrealized PNL, total PNL, return on capital, and trade timestamps, aggregated over the selected window. Consistency metric: win rate (share of closed positions that were profitable) or share of total PNL from the wallet's top few trades. Count of resolved trades. | P1 | Mentor | Approved. Absorbs Q4. |
+| Q2 | What markets and strategies drive their returns? | Per-wallet PNL grouped by market, market category, and strategy label; position sizes and holding periods | P3 (linked from P2) | Mentor | Approved |
+| Q3 | Which wallets are consistently early on winning outcomes? | Entry price (implied probability) and entry timestamp per position; price movement after entry toward the winning outcome; time between entry and resolution; resolved outcome per position | P4 | Mentor | Approved |
+| Q4 | How consistent is a trader's profitability, or is it driven by a few big wins? | (moved to Q1) | P1 | Proposed | Merged into Q1 as a consistency metric on the leaderboard, not its own view |
+| Q5 | How much capital does a trader deploy, and what return do they earn on it? | Position sizes, capital at risk over time, PNL divided by capital deployed | P1, P2 | Proposed | Approved. Return on capital is a toggle on the leaderboard (Section 4, item 1). |
+| Q6 | How does a trader's PNL change over time? | Cumulative realized and unrealized PNL time series per wallet | P2 | Proposed | Approved |
+| Q7 | What is a trader currently holding, and how much is unrealized? | Open positions, last traded price, unrealized PNL, linked market resolution date | P2 | Proposed | Approved |
+| Q8 | Which markets or categories are the most profitable for traders overall? | PNL and volume aggregated across all wallets by market and category | P3 | Proposed | Stretch goal. Build only if time remains at the end. |
 
-**4. Definitions to settle with the mentor**
+**4. Definitions**
 
-These affect how questions are answered, so they need a decision before design starts.
+Decisions from Erel Saul's message of November 5, 2026.
 
-1. **Profitable.** Ranked by total PNL, realized-only PNL, or return on capital? Is there a minimum trade count or volume so tiny wallets do not top the board?
-2. **Early (Q3).** Measured as time before resolution, time since market open, or price moved in the trader's favor after entry? What threshold counts as "consistently"?
-3. **Strategy (Q2).** Which labels do we derive from on-chain data (for example holding period, market category, position sizing, or buying the favorite vs. the underdog)?
-4. **Time windows.** Which presets (7d, 30d, 90d, all-time) plus custom range?
-5. **Unrealized PNL.** What mark price do we use for open positions?
+1. **Profitable (Q1, Q5): settled.** Rank by total PNL (realized + unrealized) by default, with return on capital as a toggle. A wallet needs at least 10 resolved trades to appear on the leaderboard, so one lucky bet cannot top it.
+2. **Early (Q3): settled.** "Early" means the price moved in the trader's favor after entry: they bought at a low implied probability before the market repriced toward the winning outcome. Time before resolution is a secondary filter.
+3. **Strategy (Q2): open.** The mentor did not answer which labels to derive from on-chain data (for example holding period, market category, position sizing, or favorite vs. underdog).
+4. **Time windows: settled.** 7d, 30d, 90d, and all-time. A custom range was not mentioned in the reply, so it is not included.
+5. **Unrealized PNL: settled.** Open positions are marked at the last traded price. Unrealized PNL is always labeled as unrealized and shown separately from realized PNL.
+
+Still to settle (not answered on November 5):
+
+- What counts as "low implied probability," how large a price move counts as "repriced," and what threshold counts as "consistently" early (Q3).
+- Whether the 10 resolved trades minimum counts trades or positions, and whether it applies inside the selected window or over all time (Q1).
+- Whether the consistency metric is win rate, share of PNL from the top few trades, or both, and how many trades is "a few" (Q1).
 
 **5. Non-functional requirement**
 
-Main views (P1 to P4) should load within a few seconds, per mentor guidance and #37. Questions that require heavy aggregation (Q1, Q3) may need precomputed tables. Confirm the specific target in #37.
+Main views (P1 to P4) should load in under 3 seconds on the demo data, per mentor guidance and Objective 3.4 (#37). Questions that require heavy aggregation (Q1, Q3) may need precomputed tables.
 
 **6. Approval**
 
 The mentor approves this finished list before any interface design is merged.
 
-- [ ] Mentor approved
+- [x] Mentor approved
 - **Approver:** Erel Saul
-- **Date:**
-- **Evidence:** (link to meeting notes or PR/issue comment)
+- **Date:** November 5, 2026
+- **Evidence:** Erel Saul's Slack message of November 5, 2026 (link to a comment on #124 or paste the message there)
 
 **7. Change log**
 
@@ -632,6 +697,7 @@ The mentor approves this finished list before any interface design is merged.
 |------|--------|--------|
 | October 26, 2026 | Initial draft | Leila De Belen |
 | November 5, 2026 | Erel Saul approved questions (#124) | Leila De Belen |
+| November 8, 2026 | Applied mentor feedback: merged Q4 into Q1, made Q8 a stretch goal, settled definitions 1, 2, 4 and 5, set the 3 second target, recorded approval | Leila De Belen |
 
 <!-- inline:end docs/specs/dashboard-questions.md -->
 
@@ -1311,6 +1377,124 @@ Figure 8 is a dashboard organized around two entry points that both lead to a si
 
 <!-- inline:end docs/design/dashboard-flow.md -->
 
+The dashboard specification, [`docs/specs/dashboard.md`](../docs/specs/dashboard.md), defines the two pages of the client facing dashboard, the leaderboard and the wallet lookup page, and what each one shows. It covers how the leaderboard sorts by total PNL and by return on investment, how the time window and filters change it, how a client reaches a wallet by clicking a trader or entering an address, and the 3 second load target on our demo data. It also lists the questions still open for our mentor, including whether the markets and strategies and early movers pages from the question list are deferred. It serves Objective 3.2, Objective 3.3 and Objective 3.4. [[task:#125]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/125 "Write docs/specs/dashboard.md (scope, requirements, acceptance criteria, open questions)") [[feature:#96]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/96 "Dashboard specification (Goal 3)")
+
+<!-- inline:begin docs/specs/dashboard.md (copied by scripts/inline_docs.py: edit docs/specs/dashboard.md, then rerun the script) -->
+
+Epic: #33 · Stories: #35, #36, #37 · Feature: #96
+
+### Specification — Client-facing dashboard (Goal 3)
+
+Owner: Leila De Belen · Sprint: 3 · Status: draft
+
+*What SonarX clients see and do in the dashboard: which pages exist, what each
+page shows, how the leaderboard is sorted and filtered, and how fast pages
+must load. The leaderboard and wallet lookup pages are built and tested
+against this document. It answers the client questions approved by our SonarX
+mentor in `docs/specs/dashboard-questions.md` (#95), referred to below as DQ1
+to DQ8 so they are not confused with this document's open questions (OQ).*
+
+**Scope**
+
+**In scope.** The two pages in Goal 3 and the flow between them, as drawn in
+`docs/design/dashboard-flow.md` (#97):
+
+- **P1 Trader Leaderboard**: the PNL ranking and the ROI ranking, with a
+  change of time window and filtering (Objective 3.2, DQ1, DQ5).
+- **P2 Trader Profile**, the wallet lookup page: one wallet's open and closed
+  positions, realized and unrealized PNL, and trading behaviors (Objective 3.3,
+  DQ4 to DQ7).
+- Two ways into P2: clicking a trader on P1, or entering a wallet address.
+- A load time under 3 seconds for every page on our demo data (Objective 3.4,
+  #37).
+
+**Out of scope.** P3 Markets and Strategies and P4 Early Movers in the
+question list (DQ2, DQ3, DQ8). No Goal 3 objective, page flow or data flow
+covers them, and OQ-1 asks our mentor whether they are deferred. How PNL is
+calculated (`docs/specs/pnl-calculation.md`, #55). How traders are ranked and
+how ROI, win rate and the other metrics are computed
+(`docs/specs/trader-ranking.md`, #54). Which tables and columns hold the data
+(`docs/specs/data-sources.md`, #25). Linking proxy wallets to owner (EOA)
+wallets, which is Phase 2. Real time data.
+
+**Pages**
+
+| Page | What it shows | Ways to reach it | Answers |
+|---|---|---|---|
+| P1 Trader Leaderboard | Top wallets in the PNL ranking or the ROI ranking, with controls for time window and filter | Opening the dashboard; back from P2 | DQ1, DQ5 |
+| P2 Trader Profile (wallet lookup) | One wallet's open and closed positions, realized and unrealized PNL, and trading behaviors | Clicking a trader on P1; entering a wallet address | DQ4 to DQ7 |
+
+**Functional requirements**
+
+Written in EARS form ("when a trigger happens, the system shall respond") so each
+one becomes a test almost verbatim. Terms such as position, realized PNL and
+unrealized PNL mean what `docs/specs/pnl-calculation.md` defines; ROI, win
+rate, the rankings and the other metrics mean what
+`docs/specs/trader-ranking.md` defines.
+
+| ID | Requirement | Story |
+|---|---|---|
+| FR-1 | When a client opens the dashboard, the system shall show P1 and a way to enter a wallet address. | #35 |
+| FR-2 | When P1 is shown, the system shall list the wallets of the selected ranking, up to the ranking size N, with each wallet's rank, address, realized PNL, unrealized PNL, total PNL, ROI and win rate. | #35 |
+| FR-3 | When P1 is shown, the system shall show the as of time and the window the ranking was run with, and for the ROI ranking the minimum activity thresholds and N it used. | #35 |
+| FR-4 | When a client sorts by total PNL, the system shall show the PNL ranking: all wallets ordered by total PNL, highest first, with the tie breaks in `trader-ranking.md` (FR-4, FR-5). | #35 |
+| FR-5 | When a client sorts by ROI, the system shall show the ROI ranking: only eligible wallets ordered by ROI, highest first, with the tie breaks in `trader-ranking.md` (FR-6 to FR-8). | #35 |
+| FR-6 | When a client changes the time window, the system shall update P1 for that window without leaving the page. | #35 |
+| FR-7 | When a client applies a filter, the system shall show only the wallets that match it, without leaving the page. | #35 |
+| FR-8 | When a client clicks a trader on P1, the system shall open P2 for that trader's wallet. | #35 |
+| FR-9 | When a client enters a wallet address, the system shall open P2 for that address. | #36 |
+| FR-10 | If the entered address is not a valid wallet address, then the system shall show an error message and stay on the current page. | #36 |
+| FR-11 | When a client goes back from P2, the system shall return to P1. | #36 |
+| FR-12 | When P2 is shown, the system shall list the wallet's open positions and closed positions separately. | #36 |
+| FR-13 | When P2 shows an open position, the system shall show its mark price and its unrealized PNL; when it shows a closed position, the system shall show its realized PNL. The mark price is the latest price, as `pnl-calculation.md` defines. | #36 |
+| FR-14 | When P2 is shown, the system shall show the wallet's realized PNL, unrealized PNL and their total, as computed under `pnl-calculation.md` (FR-14 there). | #36 |
+| FR-15 | When P2 is shown, the system shall show the wallet's win rate, average entry price, market categories traded and holding period, as `trader-ranking.md` defines them (FR-11 to FR-18 there), including the counts of open and incomplete positions. | #36 |
+| FR-16 | When a wallet is flagged incomplete, the system shall show the flag on the wallet's row on P1 and on its P2 page. | #35, #36 |
+
+**Non-functional requirements**
+
+| ID | Requirement | Why it matters here |
+|---|---|---|
+| NFR-1 | Every dashboard page shall load in under 3 seconds on our demo data. | Objective 3.4 (#37) sets this target. |
+| NFR-2 | The pages shall read rankings and wallet results that were computed ahead of time, and shall not recompute PNL or rankings when a page is requested. | A full FIFO pass over 12 months per request would not meet NFR-1; the data flow design (#58) and the plan in proposal §4 (#131) both compute ahead of time. |
+| NFR-3 | A PNL, ROI or metric figure shown on the dashboard shall equal the figure the calculation produced for the same wallet and as of time. | The dashboard must not drift from the numbers #28 validates. |
+| NFR-4 | Prices, shares and PNL are rounded only when displayed. | Matches NFR-2 of `pnl-calculation.md` and `trader-ranking.md`. |
+
+**Acceptance criteria (epic level)**
+
+- [ ] A client can open the dashboard, sort by total PNL and by ROI, change the
+      window and apply a filter, click a trader, and return to P1, all through
+      the served interface and not by calling functions in a console.
+- [ ] A client can enter a valid wallet address and reach P2, and an invalid
+      address shows an error and does not change the page.
+- [ ] P2 shows open positions, closed positions, realized PNL, unrealized PNL
+      and trading behaviors for the chosen wallet.
+- [ ] A wallet below the minimum activity thresholds is missing from the ROI
+      sort but present in the PNL sort, with a test (wallet Z in the ranking
+      spec's worked example).
+- [ ] For a sample wallet, the PNL on the page matches the calculation output
+      for that wallet.
+- [ ] Every page loads in under 3 seconds on the demo data, measured the way
+      OQ-6 settles.
+- [ ] FR-1 to FR-16 each have a test that fails if the behavior is removed.
+- [ ] Every functional requirement cites a story, and every open question
+      below has an owner.
+- [ ] This document is listed in proposal §4 under Specification and design
+      documents.
+
+**Open questions**
+
+| Question | Owner | Needed by |
+|---|---|---|
+| OQ-1. Are P3 Markets and Strategies and P4 Early Movers (DQ2, DQ3, DQ8) deferred? No Goal 3 objective, the page flow (#97) or the data flow (#58) covers them. If they are in, each needs an objective, a page in the flow diagram, and the open definitions of "early" and strategy labels from `dashboard-questions.md` §4. (ask Erel) | TBD | before this PR is merged |
+| OQ-2. Which time windows does a client choose from? The question list proposes 7d, 30d, 90d and all-time plus a custom range, but both specs use one fixed 12 month window ending at T. Does the pipeline precompute each window, or is the selector limited to what is precomputed? What are the default window, the default sort, and the ranking size N (starting value 100, `trader-ranking.md` Q2)? (ask Erel) | TBD | before FR-2 and FR-6 are implemented |
+| OQ-3. Which filters does the leaderboard offer? Task #127 says the approved question list calls for filters, but the list names none. (ask Erel) | TBD | before FR-7 is implemented |
+| OQ-4. Several things in the question list are not defined in either spec: cumulative realized and unrealized PNL over time (DQ6), PNL by period, per-position PNL distribution and largest-win share (DQ4), capital at risk over time (DQ5), a list of the wallet's trades, and the resolution date of an open position (DQ7). Which are in this phase, and which spec defines each? ROI (total PNL ÷ total amount spent) already covers PNL divided by capital deployed. | TBD | before FR-13 to FR-15 are implemented |
+| OQ-5. Trading metrics are computed only for ranked wallets (`trader-ranking.md` FR-11, Q5), but FR-9 lets a client look up any address. What does P2 show for a valid address that is not ranked, and for one with no trades in the data? | TBD | before FR-9 and FR-15 are implemented |
+| OQ-6. What counts as "loaded" for the 3 second target (first content, full table, or everything), and on what size of demo data is it measured? | TBD | before NFR-1 is tested |
+| OQ-7. When a client goes back to P1, are the window, filter and sort they chose kept? And once `pnl-calculation.md` Q1 and `trader-ranking.md` Q1 are answered, are incomplete wallets left out, ranked with a warning, or ranked as is? FR-16 only shows the flag. | TBD | before FR-11 and FR-16 are implemented |
+
+<!-- inline:end docs/specs/dashboard.md -->
 
 ### Planned activities: the work items
 
@@ -1320,15 +1504,15 @@ The goals and objectives in §2 are tracked as epics and user stories. Each user
 
 Objective 1.1 starts with a data source specification. Both of our specifications leave the question of which SonarX tables and columns hold each field to a separate document, because the answer depends on the Polymarket schema documentation SonarX shares with our Snowflake access. Justin Cox maps the trade and market resolution tables from that documentation and writes the specification, covering scope, functional and non functional requirements, acceptance criteria and open questions in the same form as our other specifications. [[feature:#83]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/83 "Data source specification for Polymarket trades and market resolutions") [[task:#103]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/103 "Map SonarX's Polymarket trade and resolution tables and columns from the schema docs") [[task:#104]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/104 "Write docs/specs/data-sources.md (scope, requirements, acceptance criteria, open questions)")
 
-The prototype reads those tables through one extraction layer in `prototype/src/database/`, so that position matching, PNL and ranking never talk to Snowflake directly and can be tested on synthetic fixtures. Kyle Quach first wires the project skeleton and the Snowflake connection, with credentials supplied only through environment variables, and then writes the read only queries that pull trades and resolutions for the 12 month Phase 1 window. [[feature:#84]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/84 "Snowflake extraction layer in prototype/src/database") [[task:#62]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/62 "Wire prototype v0 infrastructure: project skeleton and Snowflake connection") [[task:#105]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/105 "Write read only extract queries for trades and resolutions over the 12 month window, with fixture tests")
+The prototype reads those tables through one extraction layer in `prototype/src/database/`, so that position matching, PNL and ranking never talk to Snowflake directly and can be tested on synthetic fixtures. Bryan Orozco wired the project skeleton and the Snowflake connection in Sprint 3, with credentials supplied only through environment variables, and Kyle Quach writes the read only queries that pull trades and resolutions for the 12 month Phase 1 window once SonarX's console access arrives; Bryan Orozco is getting that access for the whole team. [[feature:#84]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/84 "Snowflake extraction layer in prototype/src/database") [[task:#62]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/62 "Wire prototype v0 infrastructure: project skeleton and Snowflake connection") [[task:#105]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/105 "Write read only extract queries for trades and resolutions over the 12 month window, with fixture tests") [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153 "Get SonarX console access and Snowflake credentials for all four members")
 
-The structure of `prototype/` follows the architecture and implementation design. The high level architecture and system context diagrams merged in Sprint 2, and a revision of both diagrams is in review. The implementation design lays out the module folders, configuration and secret handling, and the order the prototype is built in. In Sprint 3 the architecture document is expanded into the six parts a design document needs: the system context, the components and their responsibilities, the data model, the data flow, the key decisions with the alternatives we rejected, and what is not designed yet. [[feature:#85]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/85 "Prototype architecture and implementation design") [[task:#56]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/56 "Write docs/design/architecture.md with high level architecture and system context diagrams") [[sub-task:#80]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/80 "Revision of High Level Architecture and System Context Diagrams") [[task:#61]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/61 "Write docs/design/implementation.md (module layout, configuration, build order)") [[task:#106]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/106 "Expand architecture.md into the six design sections Kyoung lists")
+The structure of `prototype/` follows the architecture and implementation design. The high level architecture and system context diagrams merged in Sprint 2, and Kyle Quach revised both in Sprint 3. The implementation design lays out the module folders, configuration and secret handling, and the order the prototype is built in. In Sprint 3 the architecture document is expanded into the six parts a design document needs: the system context, the components and their responsibilities, the data model, the data flow, the key decisions with the alternatives we rejected, and what is not designed yet. [[feature:#85]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/85 "Prototype architecture and implementation design") [[task:#56]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/56 "Write docs/design/architecture.md with high level architecture and system context diagrams") [[sub-task:#80]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/80 "Revision of High Level Architecture and System Context Diagrams") [[task:#61]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/61 "Write docs/design/implementation.md (module layout, configuration, build order)") [[task:#106]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/106 "Expand architecture.md into the six design sections Kyoung lists")
 
 Objective 1.2 rests on the position matching and PNL specification, which defines how trades become positions, how FIFO lots are built and matched, and when a position is open or closed. The draft merged in Sprint 2. Six open questions remain for our mentor and SonarX's data owner, about incomplete positions, trading fees, latest prices, other events that change a wallet's shares, payouts other than 1.00 or 0.00, and the validation tolerance; Bryan Orozco owns getting those answers. [[feature:#86]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/86 "Position matching and PNL specification") [[task:#55]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/55 "Draft docs/specs/pnl-calculation.md (Goal 1 definitions)") [[task:#107]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/107 "Get answers to PNL spec open questions Q1 to Q6 from Erel and Sergio")
 
 The PNL pipeline design shows how the pipeline steps fit together through three documents: the data model with its entity relationship diagram, the data flow design with its Level 0 and Level 1 diagrams, and the PNL pipeline design with a UML sequence diagram of one PNL run. The data flow design numbers its processes the same way the specifications number the pipeline steps, so a process in a diagram and a step in a specification always mean the same thing. [[feature:#87]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/87 "PNL pipeline design: data model, data flow and sequence diagrams") [[task:#57]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/57 "Write docs/design/data-model.md with the ER diagram") [[task:#58]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/58 "Write docs/design/data-flow.md with Level 0 and Level 1 data flow diagrams") [[task:#59]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/59 "Write docs/design/pnl-pipeline.md with a UML sequence diagram of a PNL run")
 
-The first half of the Sprint 3 demo slice is the position builder. Kyle Quach implements grouping trades into one position per wallet, market and outcome token with FIFO lots, including the rule that marks a position incomplete when a sale is larger than the shares held, and then the matching of each position to its market resolution to set it open or closed. Each functional requirement gets a test. [[feature:#88]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/88 "Position builder and resolution matching in the prototype (FR-1 to FR-5, FR-8 to FR-10)") [[task:#108]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/108 "Implement position grouping and lot building (FR-1 to FR-5) with tests") [[task:#109]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/109 "Implement resolution matching and open or closed status (FR-8 to FR-10) with tests")
+The first half of the Sprint 3 demo slice is the position builder. Bryan Orozco implemented grouping trades into one position per wallet, market and outcome token with FIFO lots, including the rule that marks a position incomplete when a sale is larger than the shares held, and then the matching of each position to its market resolution to set it open or closed. Each functional requirement has a test, and both merged in Sprint 3. [[feature:#88]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/88 "Position builder and resolution matching in the prototype (FR-1 to FR-5, FR-8 to FR-10)") [[task:#108]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/108 "Implement position grouping and lot building (FR-1 to FR-5) with tests") [[task:#109]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/109 "Implement resolution matching and open or closed status (FR-8 to FR-10) with tests")
 
 Objective 1.3 is the second half of the Sprint 3 slice. Justin Cox implements FIFO sale matching and realized PNL, using the worked example in the specification as tests that fail if any one rule is removed, and then unrealized PNL, wallet totals and the incomplete flag. Bryan Orozco writes the setup, run and test steps in `prototype/README.md` and updates §5 so the proposal says what the prototype does today. [[feature:#89]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/89 "Realized and unrealized PNL in the prototype (FR-6, FR-7, FR-11 to FR-15)") [[task:#110]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/110 "Implement FIFO sale matching and realized PNL (FR-6, FR-7, FR-11) with the worked example as tests") [[task:#111]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/111 "Implement unrealized PNL, wallet totals and the incomplete flag (FR-12 to FR-15) with tests") [[task:#112]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/112 "Write prototype/README.md setup, run and test steps for the PNL slice and update proposal §5")
 
@@ -1346,7 +1530,7 @@ Objective 2.3 compares the top 100 traders with all other wallets in Sprint 4. J
 
 #### Goal 3: the client facing dashboard
 
-Objective 3.1 comes before any part of the dashboard is built. Leila De Belen drafts the list of questions SonarX clients want the dashboard to answer, starting from the questions our mentor sent on October 20, and Bryan Orozco takes the list to our mentor for approval. [[feature:#95]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/95 "Dashboard client question list") [[task:#123]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/123 "Draft docs/specs/dashboard-questions.md from Erel's starting client questions") [[task:#124]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/124 "Get the dashboard question list approved by Erel")
+Objective 3.1 comes before any part of the dashboard is built. Leila De Belen drafted the list of questions SonarX clients want the dashboard to answer, starting from the questions our mentor sent on October 20, and our mentor approved it on November 5, 2026. [[feature:#95]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/95 "Dashboard client question list") [[task:#123]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/123 "Draft docs/specs/dashboard-questions.md from Erel's starting client questions") [[task:#124]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/124 "Get the dashboard question list approved by Erel")
 
 Objective 3.2 depends on two documents. The dashboard specification is the third of our specifications, one for each goal, and the dashboard page flow design shows how a user moves between the leaderboard and the wallet lookup page. The leaderboard page itself is built in Sprint 4: a table of top traders that sorts by total PNL and by return on investment, with the filters the approved question list calls for. [[feature:#96]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/96 "Dashboard specification (Goal 3)") [[task:#125]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/125 "Write docs/specs/dashboard.md (scope, requirements, acceptance criteria, open questions)") [[feature:#97]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/97 "Dashboard page flow design") [[task:#60]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/60 "Write docs/design/dashboard-flow.md with the page flow diagram") [[feature:#98]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/98 "Leaderboard page") [[task:#126]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/126 "Build the leaderboard table with sorting by total PNL and by ROI") [[task:#127]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/127 "Add the leaderboard filters the approved question list calls for")
 
@@ -1360,15 +1544,15 @@ Objective 3.5 closes the semester's work with a demonstration to SonarX. Bryan O
 
 Sprint 1 was mostly writing and setup. Justin Cox replaced the course setup guide with our team README and filled in the README and the assistant instructions, which Bryan Orozco later updated with the SNX-1 project details. Leila De Belen filled in the cover page and drafted the introduction, drawing on research by Kyle Quach on how prediction markets work and by Justin Cox on existing PNL and leaderboard tools. The team recorded the kickoff meeting with SonarX, and Bryan Orozco wrote the goals and objectives into this proposal and wrote the Sprint 1 review. [[task:#1]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/1 "Replace course setup guide README with team README template") [[task:#3]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/3 "Fill in team README.md and CLAUDE.md") [[task:#10]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/10 "README and CLAUDE.md") [[task:#11]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/11 "Fill proposal cover page and draft §1 Introduction: background") [[sub-task:#12]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/12 "Research: how prediction markets and Polymarket work") [[sub-task:#13]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/13 "Research: existing Polymarket PNL and leaderboard tools") [[task:#20]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20 "SNX-1 Kickoff Meeting Notes (Oct 6, 2026)") [[task:#41]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/41 "Write §2 Goals and Objectives and §4 work item links into proposal.md") [[task:#42]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/42 "Write the Sprint 1 review (docs/sprint-reviews/sprint-1.md)")
 
-Sprint 2 continued the proposal. Leila De Belen wrote §3, and Bryan Orozco filled in the development plan, replaced the template references with our sources, condensed the team's research into one project context document, cited the Sprint 2 work items in this section, and is writing the Sprint 2 review. Recording the chosen prototype stack is still open, because the stack has not been decided. [[task:#49]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/49 "Write §3 Proposed Approach in proposal.md") [[task:#50]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/50 "Fill in docs/development-plan.md") [[task:#51]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/51 "Fix §8 References in proposal.md") [[task:#63]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/63 "Write the team source of truth doc from today's research") [[task:#65]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/65 "Cite the Sprint 2 work items in proposal §4") [[task:#53]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/53 "Write the Sprint 2 review (docs/sprint-reviews/sprint-2.md)") [[task:#52]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52 "Record the chosen prototype stack in CLAUDE.md and proposal §4")
+Sprint 2 continued the proposal. Leila De Belen wrote §3, and Bryan Orozco filled in the development plan, replaced the template references with our sources, condensed the team's research into one project context document, cited the Sprint 2 work items in this section, and wrote the Sprint 2 review. The prototype stack was decided early in Sprint 3 and is recorded at the start of this section. [[task:#49]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/49 "Write §3 Proposed Approach in proposal.md") [[task:#50]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/50 "Fill in docs/development-plan.md") [[task:#51]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/51 "Fix §8 References in proposal.md") [[task:#63]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/63 "Write the team source of truth doc from today's research") [[task:#65]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/65 "Cite the Sprint 2 work items in proposal §4") [[task:#53]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/53 "Write the Sprint 2 review (docs/sprint-reviews/sprint-2.md)") [[task:#52]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52 "Record the chosen prototype stack in CLAUDE.md and proposal §4")
 
 In Sprint 3, Bryan Orozco brought the repository in line with the course's Sprint 3 guidance: pull requests merged into our integration branch now close their issues, every user story is broken into features and tasks, and this section describes the work in prose. [[task:#82]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/82 "Bring repo in line with Sprint 3 instructions: auto close, issue chain, §4 prose")
 
 Later in Sprint 3, Bryan Orozco copied the full text of every specification and design document into this section, under the paragraph that indexes it, so the proposal can be read on its own; the documents in `docs/` remain the versions the team edits. Each summary now lives in its own document so every figure appears once, and CI checks that the copies match their sources. He is also writing the Sprint 3 review. [[task:#141]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/141 "Bring the full text of every spec and design document into proposal §4") [[task:#142]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/142 "Write the Sprint 3 review (docs/sprint-reviews/sprint-3.md)") [[task:#147]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/147 "Fix duplicate figures in proposal §4 and check the document copies in CI")
 
+Bryan Orozco also drafted §5, §6 and §7 for the team to edit before report draft #2: the outcomes and what prototype v0 shows, the spring timeline for CPSC 491, and the AI usage disclosure. He updated the team's AI rules for the course's change on AI assisted proposal writing, and corrected who built each part of the Sprint 3 prototype in this section. At the end of Sprint 3 he releases the sprint's work to our main branch as version 0.4. He is also getting SonarX console access and Snowflake credentials for the whole team, and Justin Cox removes the blank review row placeholder from the data model design. [[task:#149]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/149 "Draft proposal §5 Project Outcomes, §6 Project Timeline and §7 AI Usage") [[task:#152]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/152 "Update our AI rules for the course change and fix stale facts in proposal §4") [[task:#154]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/154 "Release 0.4: merge develop into main for the Sprint 3 review and tag v0.4") [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153 "Get SonarX console access and Snowflake credentials for all four members") [[task:#155]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/155 "Remove the blank review row placeholder in docs/design/data-model.md")
 
-Later Sprint 3 work covers the remaining repository, proposal and release tasks. Bryan Orozco updates the AI instructions to reflect the course changes, obtains SonarX SonarQ console access and Snowflake credentials, and prepares the 0.4 release by merging develop into main. The team also removes the blank review row placeholder from the documentation and drafts proposal sections 5 and 6, covering project outcomes and the project timeline. [[task:#149]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/149) [[task:#152]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/152) [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153) [[task:#154]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/154) [[task:#155]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/155)
-
+In Sprint 4, Bryan Orozco acted on the course's November 27 readiness check. He merged main back into develop, because the architecture revision had been merged into main directly and later pull requests were carrying it a second time. He replaced the Word converter with the course's November 18 version, which scales every picture to fit the page, and exported our issue titles so the issue tables in the appendix carry them. He is also expanding the environment and resources part of this section into one subsection per tool, and rewriting the abstract, related work and problem statements as full prose. Justin Cox gets Kyle Quach's extract and ranking pull requests ready to merge: their tests renamed so continuous integration runs them, the two ranking modules reconciled, and the branches brought up to date. Bryan Orozco also added the step that turns the rows the extract returns into the trade and resolution records the PNL code uses, so the pipeline can run on SonarX data once credentials arrive. He then added one command that runs every step in order and prints both leaderboards, which is what the demo runs. [[task:#164]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/164 "Sync main back into develop so #157's architecture revision is on develop") [[task:#165]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/165 "Update the Word converter to the Nov 18 course version and export issues.json") [[task:#166]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/166 "Expand proposal §4 Environment and resources into a subsection per tool with reasons") [[task:#167]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/167 "Rewrite proposal §0 Abstract, §1.1 Related Work and §1.2 Problem Statements as full prose") [[task:#172]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/172 "Get the extract and ranking PRs (#158, #161, #162) [[task:#179]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/179 "Convert extracted trade and resolution rows into Trade and Resolution records") [[task:#181]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/181 "Add a command that runs the pipeline end to end and prints both leaderboards") ready to merge")
 
 ## 5. Project Outcomes
 
@@ -1380,30 +1564,38 @@ Later Sprint 3 work covers the remaining repository, proposal and release tasks.
 > however small, running when this proposal is submitted). Briefly describe
 > what your v0 demonstrates and how to run it.
 
-〈**One or two paragraphs** explaining the project outcome overall — what will
-exist when the project is finished, and what it will let someone do. Keep it
-prose, not a checklist; name the deliverables inside the paragraphs, and say
-briefly what prototype v0 demonstrates today and how to run it.〉
+When the project is finished, SonarX will have a working profit and loss tool for Polymarket built on its own Polygon data in Snowflake. A SonarX client will be able to open the dashboard, see the most profitable traders over a chosen time window, sort and filter that leaderboard by total PNL or by return on investment, and open any wallet to see its open and closed positions, its realized and unrealized PNL, and the trading behaviors behind its results. Behind the dashboard sits a Python pipeline that reads Polymarket trades and market resolutions, groups them into positions, matches each sale against the oldest purchase first, and computes PNL, rankings and behavior metrics as of a stated time.
+
+The deliverables are the team GitHub repository, which holds the pipeline, its tests, the specification and design documents and every sprint review; a validation report comparing our PNL for at least 25 wallets with Predicts.guru and Polymarket Analytics; a written comparison of the top 100 traders with all other wallets, with at least three observations; the dashboard, with every page loading in under 3 seconds on our demo data; a record of SonarX's feedback from the dashboard demo; and the final report.
+
+Prototype v0 lives in `prototype/` and runs today without Snowflake credentials. It loads the worked example from our PNL specification, groups the trades into positions with a lot for every purchase, flags positions whose trade history is incomplete, and marks each position open or closed against its market's resolution. It also holds the settings and Snowflake client the pipeline will use on SonarX's data once credentials arrive. To run it, install Python 3.12, then from `prototype/` run `pip install -r requirements.txt` and `python -m pytest -q`; each test checks one requirement of the specification on the worked example. `prototype/README.md` covers setup and the live smoke query.
 
 ## 6. Project Timeline
 
 > Identifies tasks (project objectives) to be performed, milestones to be
 > met, and the estimated number of hours for each task.
 
-〈**This is the plan for CPSC 491 next semester — the implementation timeline,
-not this semester's proposal work.** Identify the tasks (your objectives from
-§2), the milestones, and the estimated hours for each, in the order they will
-be built. State the assumptions it rests on (sponsor availability, data
-access, hardware).〉
+In CPSC 491 we build the objectives in §2 in the order the data flows: first the PNL of every proxy wallet, then validation and rankings, then the behavior analysis, with the dashboard built alongside the analysis so the two meet for the demo to SonarX. The spring semester is planned as 16 weeks; week 16 is kept for the final report and presentation.
 
 | Task (objective) | Milestone | Owner | Est. hours | Spring phase |
 |---|---|---|---|---|
-| 〈…〉 | 〈…〉 | 〈…〉 | 〈…〉 | 〈…〉 |
-| 〈…〉 | 〈…〉 | 〈…〉 | 〈…〉 | 〈…〉 |
+| 1.1 Collect Polymarket trades and market resolutions from SonarX's Snowflake data | Extract queries return the 12 month window, checked against SonarX's schema documents | Justin Cox, Kyle Quach | 40 | Phase 1, weeks 1 to 4 |
+| 1.2 Associate each wallet's trades with their market resolutions | Every position is marked open or closed on SonarX's data | Kyle Quach | 24 | Phase 1, weeks 1 to 4 |
+| 1.3 Compute realized and unrealized PNL for each proxy wallet | Wallet PNL for the full window, with the worked example still passing | Justin Cox | 40 | Phase 1, weeks 1 to 4 |
+| 1.4 Test the PNL of at least 25 wallets against Predicts.guru and Polymarket Analytics | Validation report with every discrepancy explained | Bryan Orozco | 24 | Phase 2, weeks 5 to 7 |
+| 2.1 Compute PNL and ROI for each wallet and produce the leaderboard | PNL and ROI rankings with tie breaks and minimum activity rules | Kyle Quach | 24 | Phase 2, weeks 5 to 7 |
+| 2.2 Analyze the trading behaviors of each ranked wallet | Win rate, average entry price, categories and holding period for every ranked wallet | Justin Cox | 40 | Phase 3, weeks 8 to 10 |
+| 2.3 Compare the top 100 traders with all other wallets | At least three written observations on profitable versus unprofitable traders | Justin Cox, Bryan Orozco | 24 | Phase 3, weeks 8 to 10 |
+| 3.1 Get the dashboard question list approved by SonarX | Done this fall: approved by our mentor on November 5, 2026 | Leila De Belen | 0 | Done in CPSC 490 |
+| 3.2 Build the leaderboard page with filtering and sorting | Leaderboard answers the approved questions on the demo data | Leila De Belen | 24 | Phase 4, weeks 8 to 13 |
+| 3.3 Build the wallet lookup page | Positions, PNL and behaviors shown for any wallet | Leila De Belen | 40 | Phase 4, weeks 8 to 13 |
+| 3.4 Make every page load in under 3 seconds on the demo data | Measured load times recorded for every page | Kyle Quach | 16 | Phase 4, weeks 8 to 13 |
+| 3.5 Show the dashboard to SonarX and record their feedback | Demo held, feedback recorded and an issue filed for each change | Bryan Orozco | 16 | Phase 5, weeks 14 and 15 |
+| Final report and presentation | Final report submitted | Whole team | 40 | Week 16 |
 
-〈Do **not** put this fall's four proposal sprints here — those live on the
-project board and in `docs/sprint-reviews/`. This section answers "how does
-the system actually get built next semester?"〉
+The hours are estimates of 8 hours per story point on each objective's issue, plus the final report, about 350 hours in total or about 5 hours per member per week. We will revise them at the first spring sprint planning, once our fall velocity is final.
+
+The plan rests on these assumptions. SonarX's Snowflake credentials and its schema documents for the Polymarket tables arrive before the spring semester begins; if they do not, Phase 1 slips by the same amount, and validation (1.4) shrinks to fewer wallets before anything later is cut. Our mentor at SonarX and SonarX's data owner stay available in the SonarX Slack channel. The data covers the last 12 months of Polygon data, as agreed at kickoff. Where the results are stored and which dashboard framework we use are decided in week 1, because Phase 4 depends on both. Mapping proxy wallets to their owners' wallets and real time data are SonarX's second phase and are outside the objectives in §2, so they are not scheduled here.
 
 ## 7. AI Usage
 
@@ -1417,8 +1609,25 @@ the system actually get built next semester?"〉
 > fully responsible for the correctness of all AI-assisted work, including
 > the prototype code.
 
-〈Your disclosure. Naming the tool is not disclosure — name what it drafted,
-what fraction of each artifact was AI-assisted, and how you verified it.〉
+The team used Claude (Anthropic), through Claude Code and the Claude app. The course first required the proposal's prose to be our own writing; in early November 2026 our instructor allowed assistants to help write it as well, provided the use is disclosed here, and `docs/development-plan.md` §3 records the conditions we follow. Every commit an assistant helped write carries an `Assisted-by: Claude` trailer, as `docs/git-workflow.md` asks, so the fractions below are measured from the repository: the share of each artifact's current lines whose latest change came from an AI assisted commit, as of November 7, 2026. The measure overstates AI use where an assistant only touched a line, for example to add a citation tag, so each author reviews the row for their own work.
+
+| Artifact | Written by | AI assisted share | What the assistant did |
+|---|---|---|---|
+| Proposal §0 and §1 | Leila De Belen, Justin Cox, Bryan Orozco | about 15% of §1, none of §0 | Formatting in Justin's update to the introduction and problem statements |
+| Proposal §2 | Bryan Orozco, from the goals and objectives the team locked on October 11 | most lines | Drafted the text from the locked goals and added the issue citation tags |
+| Proposal §3 | Leila De Belen | most lines | Claude drafted a first version of the four approaches from our notes with the meeting with Erel. I rewrote the draft to specify which decisions we decided to make and checked that they line up with the end goal of the project |
+| Proposal §4 paragraphs and §5 to §7 | Bryan Orozco | most lines | Drafted the environment, work item and outcome paragraphs, the timeline and this section, which Bryan edited |
+| `docs/specs/pnl-calculation.md` | Bryan Orozco | all | Drafted the specification and its worked example |
+| `docs/specs/trader-ranking.md` | Justin Cox | most lines | drafted much of document with some manual fixes |
+| `docs/specs/dashboard-questions.md` | Leila De Belen | Claude | Helped draft the questions clients would have about the website, and I reworded the final questions we asked Erel Saul |
+| `docs/design/architecture.md`, `implementation.md` | Kyle Quach | Drafted first draft of implementation.md document and diagrams  | |
+| `docs/design/data-model.md` | Justin Cox | all | Drafted document and the data-model diagram |
+| `docs/design/data-flow.md` | Bryan Orozco | all | Drafted the document and both data flow diagrams |
+| `docs/design/dashboard-flow.md` | Leila De Belen | all | Helped draft the page flow document and fix its image |
+| `prototype/` code and tests | Bryan Orozco | all | Wrote the settings, Snowflake client, position builder, resolution matching and their tests |
+| `scripts/inline_docs.py` | Bryan Orozco | all | Wrote the script that copies the documents into §4 |
+
+We verified AI assisted work in four ways. Every change landed through a pull request approved by a teammate who did not write it, with continuous integration green. The prototype's tests check each requirement against the worked example in the PNL specification, whose expected results were computed by hand. The repository harness checks every cited issue, link and document against the repository. The metrics will also be checked by hand for three wallets by a teammate who did not write the code.
 
 ## 8. References
 
