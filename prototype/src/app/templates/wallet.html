@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Wallet {{ row.wallet }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 62rem; padding: 0 1rem; color: #1f2937; }
+    h1 { margin-bottom: 0.25rem; word-break: break-all; }
+    .meta { color: #4b5563; margin: 0.25rem 0; }
+    .flag { color: #b45309; }
+    table { border-collapse: collapse; margin-top: 1rem; }
+    th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e7eb; text-align: left; }
+    td { text-align: right; }
+    .note { color: #4b5563; font-size: 0.9rem; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <p><a href="{{ back_link }}">&larr; Back to the leaderboard</a></p>
+  <h1>Wallet {{ row.wallet }}</h1>
+  <p class="meta">As of {{ results.as_of.strftime("%Y-%m-%d %H:%M %Z") }}. Window: {{ window.description }}.</p>
+  {% if row.incomplete %}<p class="flag">Incomplete: this wallet sold shares it never bought inside the window, so part of its PNL is unknown.</p>{% endif %}
+
+  <table aria-label="Wallet figures">
+    <tbody>
+      <tr><th scope="row">PNL rank</th><td>{{ row.rank }}</td></tr>
+      <tr><th scope="row">ROI rank</th><td>{% if roi_row %}{{ roi_row.rank }}{% else %}not ranked (below the minimum activity thresholds){% endif %}</td></tr>
+      <tr><th scope="row">Realized PNL (USD)</th><td>{{ row.realized_pnl | money }}</td></tr>
+      <tr><th scope="row">Unrealized PNL (USD)</th><td>{{ row.unrealized_pnl | money }}</td></tr>
+      <tr><th scope="row">Total PNL (USD)</th><td>{{ row.total_pnl | money }}</td></tr>
+      <tr><th scope="row">Total amount spent (USD)</th><td>{{ row.total_spent | money }}</td></tr>
+      <tr><th scope="row">ROI</th><td>{{ row.roi | percent }}</td></tr>
+      <tr><th scope="row">Win rate</th><td>{{ win_rate | percent }}</td></tr>
+      <tr><th scope="row">Trades in the window</th><td>{{ row.trade_count }}</td></tr>
+      <tr><th scope="row">Distinct markets in the window</th><td>{{ row.distinct_markets }}</td></tr>
+    </tbody>
+  </table>
+  {% if source_note %}<p class="note">{{ source_note }}</p>{% endif %}
+  <p class="note">These are the wallet's stored leaderboard figures. Its open and closed positions are added with the wallet lookup page work (#128).</p>
+</body>
+</html>
