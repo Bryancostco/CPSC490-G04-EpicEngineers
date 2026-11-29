@@ -106,6 +106,21 @@ not SonarX data. `?sort=total_pnl` (the default) shows the PNL ranking and
 is a FastAPI router (`create_router` in `src/app/leaderboard.py`), so the
 results API app (#130) can include it next to its JSON endpoints.
 
+## Run the pipeline end to end
+
+```bash
+cd prototype
+python src/app/run_pipeline.py                      # the spec's worked example, M1 unresolved
+python src/app/run_pipeline.py --case m1_resolved   # same wallet after M1 resolves
+python src/app/run_pipeline.py --live --as-of 2026-11-28T00:00:00+00:00 --latest-price TOKEN=0.55
+```
+
+It runs every step in order (positions, statuses, realized and unrealized PNL,
+both rankings) and prints the PNL and ROI leaderboards with the as of time,
+thresholds and N it used. The worked example needs no `.env`. `--live` reads
+from Snowflake and needs a `--latest-price` for every open position's token,
+because no latest price source is chosen yet (Q3 in #107).
+
 ## How to test
 
 Run all tests from the `prototype/` directory:
