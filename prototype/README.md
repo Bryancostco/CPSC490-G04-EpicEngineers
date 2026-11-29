@@ -105,7 +105,13 @@ not SonarX data. `?sort=total_pnl` (the default) shows the PNL ranking and
 `?sort=roi` shows the ROI ranking. `?window=` picks the time window: `7d`,
 `30d`, `90d` or `all` (the default), the windows the approved question list
 settled (#127). The demo has results for all-time only, so the other windows
-say they have not been computed yet. It needs no Snowflake credentials. The page
+say they have not been computed yet. It needs no Snowflake credentials.
+
+Every column heading sorts the table (`?sort=` total_pnl, roi, realized_pnl,
+unrealized_pnl, win_rate or wallet), `?min_trades=N` keeps only wallets with at
+least N trades in the window, and clicking a wallet opens its lookup page at
+`/wallet/<address>` with its stored figures (#35). In the demo only wallet W
+has a win rate, the 50% from the ranking spec's worked example. The page
 is a FastAPI router (`create_router` in `src/app/leaderboard.py`), so the
 results API app (#130) can include it next to its JSON endpoints.
 

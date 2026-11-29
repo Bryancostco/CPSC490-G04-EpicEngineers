@@ -14,6 +14,11 @@ after 2025-04-01, inside the 12 months before the as of time, so the wallets
 have no trades before the window and their 12 month figures are also their
 all-time figures. The demo therefore files them under the all-time window and
 has no result sets for 7d, 30d or 90d.
+
+Win rate (#35): only wallet W has one in the specs. trader-ranking.md's
+"Metrics for wallet W" gives 50% (A wins, B loses, 1 of 2) with M1 resolved,
+which is the case the demo's W figures (total PNL -6.00, ROI -5%) come from.
+The spec gives no win rate for X, Y, Z or V, so the page shows theirs as empty.
 """
 from __future__ import annotations  # allow modern type hints
 
@@ -38,6 +43,9 @@ demo_as_of = datetime(2026, 4, 1, tzinfo=timezone.utc)
 
 # The window the demo rankings cover (see the module docstring).
 demo_window = "all"
+
+# Win rates the specs give (see the module docstring); every other wallet's is empty.
+demo_win_rates = {"W": Decimal("0.5")}
 
 
 def _wallet(
