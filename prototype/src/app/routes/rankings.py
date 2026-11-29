@@ -3,8 +3,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from config.settings import load_settings
-from database.snowflake_client import snowflake_connection
+from database.sqlite_client import get_connection
 from database.rankings_repository import get_all_rankings
 
 
@@ -38,49 +37,46 @@ def format_rankings(rankings):
     }
 
 
-@router.get("/pnl")
-def get_pnl_rankings():
-    """Retrieve the precomputed PNL leaderboard."""
+def retrieve_rankings(ranking_type):
+    """Retrieve precomputed rankings from SQLite."""
+
+    connection = None
 
     try:
-        settings = load_settings()
+        connection = get_connection()
 
-        with snowflake_connection(settings) as connection:
-            rankings = get_all_rankings(
-                connection,
-                "PNL",
-            )
+        rankings = get_all_rankings(
+            connection,
+            ranking_type,
+        )
 
         return format_rankings(rankings)
 
     except Exception as error:
-        logger.exception("Failed to retrieve PNL rankings")
+        logger.exception(
+            "Failed to retrieve %s rankings from SQLite",
+            ranking_type,
+        )
 
         raise HTTPException(
             status_code=500,
-            detail="Unable to retrieve PNL rankings.",
+            detail=f"Unable to retrieve {ranking_type} rankings.",
         ) from error
+
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+@router.get("/pnl")
+def get_pnl_rankings():
+    """Retrieve the precomputed PNL leaderboard from SQLite."""
+
+    return retrieve_rankings("PNL")
 
 
 @router.get("/roi")
 def get_roi_rankings():
-    """Retrieve the precomputed ROI leaderboard."""
+    """Retrieve the precomputed ROI leaderboard from SQLite."""
 
-    try:
-        settings = load_settings()
-
-        with snowflake_connection(settings) as connection:
-            rankings = get_all_rankings(
-                connection,
-                "ROI",
-            )
-
-        return format_rankings(rankings)
-
-    except Exception as error:
-        logger.exception("Failed to retrieve ROI rankings")
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to retrieve ROI rankings.",
-        ) from error
+    return retrieve_rankings("ROI")

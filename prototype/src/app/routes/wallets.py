@@ -1,10 +1,13 @@
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 
-from config.settings import load_settings
-from database.snowflake_client import snowflake_connection
+from database.sqlite_client import get_connection
 from database.summaries_repository import get_wallet_summary
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/wallets",
@@ -14,16 +17,17 @@ router = APIRouter(
 
 @router.get("/{wallet_address}")
 def get_wallet(wallet_address: str):
-    """Return the latest precomputed summary for a wallet."""
+    """Return the latest precomputed summary for a wallet from SQLite."""
+
+    connection = None
 
     try:
-        settings = load_settings()
+        connection = get_connection()
 
-        with snowflake_connection(settings) as connection:
-            summary = get_wallet_summary(
-                connection,
-                wallet_address,
-            )
+        summary = get_wallet_summary(
+            connection,
+            wallet_address,
+        )
 
         if summary is None:
             raise HTTPException(
@@ -48,7 +52,13 @@ def get_wallet(wallet_address: str):
         raise
 
     except Exception as error:
+        logger.exception("Failed to retrieve wallet summary")
+
         raise HTTPException(
             status_code=500,
             detail="Unable to retrieve wallet summary.",
         ) from error
+
+    finally:
+        if connection is not None:
+            connection.close()

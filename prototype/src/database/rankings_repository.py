@@ -1,43 +1,49 @@
 
+import sqlite3
+from decimal import Decimal
+
+
 def create_tables(connection):
-    """Create persistent tables for precomputed results."""
+    """Create persistent SQLite tables for precomputed results."""
 
     statements = [
         """
         CREATE TABLE IF NOT EXISTS SNAPSHOT_RUNS (
-            SNAPSHOT_ID VARCHAR NOT NULL,
-            AS_OF TIMESTAMP_TZ NOT NULL,
-            CREATED_AT TIMESTAMP_TZ NOT NULL,
-            STATUS VARCHAR NOT NULL
+            SNAPSHOT_ID TEXT NOT NULL PRIMARY KEY,
+            AS_OF TEXT NOT NULL,
+            CREATED_AT TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            STATUS TEXT NOT NULL
         )
         """,
         """
         CREATE TABLE IF NOT EXISTS WALLET_RANKINGS (
-            SNAPSHOT_ID VARCHAR NOT NULL,
-            WALLET VARCHAR NOT NULL,
-            RANKING_TYPE VARCHAR NOT NULL DEFAULT 'PNL',
-            RANK NUMBER NOT NULL,
-            TOTAL_PNL NUMBER(38,18),
-            TOTAL_SPENT NUMBER(38,18),
-            ROI NUMBER(38,18),
-            FIRST_TRADE TIMESTAMP_TZ,
-            REALIZED_PNL NUMBER(38,18),
-            UNREALIZED_PNL NUMBER(38,18)
+            SNAPSHOT_ID TEXT NOT NULL,
+            WALLET TEXT NOT NULL,
+            RANKING_TYPE TEXT NOT NULL DEFAULT 'PNL',
+            RANK INTEGER NOT NULL,
+            TOTAL_PNL TEXT,
+            TOTAL_SPENT TEXT,
+            ROI TEXT,
+            FIRST_TRADE TEXT,
+            REALIZED_PNL TEXT,
+            UNREALIZED_PNL TEXT,
+            PRIMARY KEY (SNAPSHOT_ID, WALLET, RANKING_TYPE)
         )
         """,
         """
         CREATE TABLE IF NOT EXISTS WALLET_SUMMARIES (
-            SNAPSHOT_ID VARCHAR NOT NULL,
-            WALLET VARCHAR NOT NULL,
-            TOTAL_POSITIONS NUMBER,
-            OPEN_POSITIONS NUMBER,
-            CLOSED_POSITIONS NUMBER,
-            REALIZED_PNL NUMBER(38,18),
-            UNREALIZED_PNL NUMBER(38,18),
-            TOTAL_PNL NUMBER(38,18),
-            TOTAL_VOLUME NUMBER(38,18),
-            TOTAL_SPENT NUMBER(38,18),
-            INCOMPLETE_POSITIONS NUMBER
+            SNAPSHOT_ID TEXT NOT NULL,
+            WALLET TEXT NOT NULL,
+            TOTAL_POSITIONS INTEGER,
+            OPEN_POSITIONS INTEGER,
+            CLOSED_POSITIONS INTEGER,
+            REALIZED_PNL TEXT,
+            UNREALIZED_PNL TEXT,
+            TOTAL_PNL TEXT,
+            TOTAL_VOLUME TEXT,
+            TOTAL_SPENT TEXT,
+            INCOMPLETE_POSITIONS INTEGER,
+            PRIMARY KEY (SNAPSHOT_ID, WALLET)
         )
         """,
     ]
@@ -47,23 +53,6 @@ def create_tables(connection):
     try:
         for statement in statements:
             cursor.execute(statement)
-
-        # Migrate an existing WALLET_RANKINGS table.
-        cursor.execute(
-            """
-            ALTER TABLE WALLET_RANKINGS
-            ADD COLUMN IF NOT EXISTS RANKING_TYPE VARCHAR DEFAULT 'PNL'
-            """
-        )
-
-        # Existing ranking records represent the PNL leaderboard.
-        cursor.execute(
-            """
-            UPDATE WALLET_RANKINGS
-            SET RANKING_TYPE = 'PNL'
-            WHERE RANKING_TYPE IS NULL
-            """
-        )
 
     finally:
         cursor.close()
@@ -77,17 +66,14 @@ def publish_snapshot(
     summaries,
     roi_rankings=None,
 ):
-    """Write both leaderboards and summaries as one snapshot."""
+    """Write both leaderboards and summaries as one atomic snapshot."""
 
     if roi_rankings is None:
         roi_rankings = []
 
-    cursor = connection.cursor()
-
     try:
-        cursor.execute("BEGIN")
+        cursor = connection.cursor()
 
-        # Combine PNL and ROI rankings, preserving their separate ranks.
         ranking_rows = []
 
         for ranking_type, ranking_list in (
@@ -108,33 +94,35 @@ def publish_snapshot(
                             if ranking.roi is not None
                             else None
                         ),
-                        ranking.first_trade,
+                        (
+                            str(ranking.first_trade)
+                            if ranking.first_trade is not None
+                            else None
+                        ),
                         str(ranking.realized_pnl),
                         str(ranking.unrealized_pnl),
                     )
                 )
 
-        if ranking_rows:
-            cursor.executemany(
-                """
-                INSERT INTO WALLET_RANKINGS (
-                    SNAPSHOT_ID,
-                    WALLET,
-                    RANKING_TYPE,
-                    RANK,
-                    TOTAL_PNL,
-                    TOTAL_SPENT,
-                    ROI,
-                    FIRST_TRADE,
-                    REALIZED_PNL,
-                    UNREALIZED_PNL
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                ranking_rows,
+        cursor.executemany(
+            """
+            INSERT INTO WALLET_RANKINGS (
+                SNAPSHOT_ID,
+                WALLET,
+                RANKING_TYPE,
+                RANK,
+                TOTAL_PNL,
+                TOTAL_SPENT,
+                ROI,
+                FIRST_TRADE,
+                REALIZED_PNL,
+                UNREALIZED_PNL
             )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            ranking_rows,
+        ) if ranking_rows else None
 
-        # Write all wallet summaries.
         summary_rows = [
             (
                 snapshot_id,
@@ -168,23 +156,21 @@ def publish_snapshot(
                     TOTAL_SPENT,
                     INCOMPLETE_POSITIONS
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 summary_rows,
             )
 
-        # Publish only after both datasets have been inserted.
         cursor.execute(
             """
             INSERT INTO SNAPSHOT_RUNS (
                 SNAPSHOT_ID,
                 AS_OF,
-                CREATED_AT,
                 STATUS
             )
-            VALUES (%s, %s, CURRENT_TIMESTAMP(), 'PUBLISHED')
+            VALUES (?, ?, 'PUBLISHED')
             """,
-            (snapshot_id, as_of),
+            (snapshot_id, str(as_of)),
         )
 
         connection.commit()
@@ -192,9 +178,6 @@ def publish_snapshot(
     except Exception:
         connection.rollback()
         raise
-
-    finally:
-        cursor.close()
 
 
 def get_current_snapshot_id(connection):
@@ -206,7 +189,7 @@ def get_current_snapshot_id(connection):
             SELECT SNAPSHOT_ID
             FROM SNAPSHOT_RUNS
             WHERE STATUS = 'PUBLISHED'
-            ORDER BY CREATED_AT DESC
+            ORDER BY CREATED_AT DESC, SNAPSHOT_ID DESC
             LIMIT 1
             """
         )
@@ -247,14 +230,27 @@ def get_all_rankings(connection, ranking_type="PNL"):
                 REALIZED_PNL,
                 UNREALIZED_PNL
             FROM WALLET_RANKINGS
-            WHERE SNAPSHOT_ID = %s
-              AND RANKING_TYPE = %s
+            WHERE SNAPSHOT_ID = ?
+              AND RANKING_TYPE = ?
             ORDER BY RANK ASC
             """,
             (snapshot_id, ranking_type),
         )
 
-        return cursor.fetchall()
+        rows = cursor.fetchall()
+
+        # Convert financial TEXT values back into Decimal.
+        decimal_columns = (3, 4, 5, 7, 8)
+
+        return [
+            tuple(
+                Decimal(value)
+                if index in decimal_columns and value is not None
+                else value
+                for index, value in enumerate(row)
+            )
+            for row in rows
+        ]
 
     finally:
         cursor.close()
