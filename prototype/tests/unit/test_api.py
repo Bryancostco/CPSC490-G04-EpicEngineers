@@ -3,24 +3,16 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from main import app
+from app.main import app
 
 
 client = TestClient(app)
 
 
-@patch("app.routes.rankings.load_settings")
-@patch("app.routes.rankings.snowflake_connection")
+@patch("app.routes.rankings.get_connection")
 @patch("app.routes.rankings.get_all_rankings")
-def test_get_pnl_rankings(
-    mock_rankings,
-    mock_connection,
-    mock_settings,
-):
-    mock_settings.return_value = MagicMock()
-
-    mock_connection.return_value.__enter__ = MagicMock()
-    mock_connection.return_value.__exit__ = MagicMock(return_value=False)
+def test_get_pnl_rankings(mock_rankings, mock_connection):
+    mock_connection.return_value = MagicMock()
 
     mock_rankings.return_value = [
         (
@@ -47,19 +39,14 @@ def test_get_pnl_rankings(
     assert data["rankings"][0]["rank"] == 1
     assert data["rankings"][0]["total_pnl"] == 150.50
 
+    mock_connection.assert_called_once()
+    mock_rankings.assert_called_once()
 
-@patch("app.routes.wallets.load_settings")
-@patch("app.routes.wallets.snowflake_connection")
+
+@patch("app.routes.wallets.get_connection")
 @patch("app.routes.wallets.get_wallet_summary")
-def test_get_wallet_summary(
-    mock_summary,
-    mock_connection,
-    mock_settings,
-):
-    mock_settings.return_value = MagicMock()
-
-    mock_connection.return_value.__enter__ = MagicMock()
-    mock_connection.return_value.__exit__ = MagicMock(return_value=False)
+def test_get_wallet_summary(mock_summary, mock_connection):
+    mock_connection.return_value = MagicMock()
 
     mock_summary.return_value = (
         "wallet-abc",
@@ -86,20 +73,14 @@ def test_get_wallet_summary(
     assert data["closed_positions"] == 6
     assert data["total_pnl"] == 150.0
 
+    mock_connection.assert_called_once()
+    mock_summary.assert_called_once()
 
-@patch("app.routes.wallets.load_settings")
-@patch("app.routes.wallets.snowflake_connection")
+
+@patch("app.routes.wallets.get_connection")
 @patch("app.routes.wallets.get_wallet_summary")
-def test_wallet_not_found(
-    mock_summary,
-    mock_connection,
-    mock_settings,
-):
-    mock_settings.return_value = MagicMock()
-
-    mock_connection.return_value.__enter__ = MagicMock()
-    mock_connection.return_value.__exit__ = MagicMock(return_value=False)
-
+def test_wallet_not_found(mock_summary, mock_connection):
+    mock_connection.return_value = MagicMock()
     mock_summary.return_value = None
 
     response = client.get("/wallets/unknown-wallet")
@@ -110,19 +91,10 @@ def test_wallet_not_found(
     }
 
 
-@patch("app.routes.rankings.load_settings")
-@patch("app.routes.rankings.snowflake_connection")
+@patch("app.routes.rankings.get_connection")
 @patch("app.routes.rankings.get_all_rankings")
-def test_empty_pnl_rankings(
-    mock_rankings,
-    mock_connection,
-    mock_settings,
-):
-    mock_settings.return_value = MagicMock()
-
-    mock_connection.return_value.__enter__ = MagicMock()
-    mock_connection.return_value.__exit__ = MagicMock(return_value=False)
-
+def test_empty_pnl_rankings(mock_rankings, mock_connection):
+    mock_connection.return_value = MagicMock()
     mock_rankings.return_value = []
 
     response = client.get("/rankings/pnl")
@@ -134,18 +106,10 @@ def test_empty_pnl_rankings(
     }
 
 
-@patch("app.routes.rankings.load_settings")
-@patch("app.routes.rankings.snowflake_connection")
+@patch("app.routes.rankings.get_connection")
 @patch("app.routes.rankings.get_all_rankings")
-def test_pnl_rankings_database_error(
-    mock_rankings,
-    mock_connection,
-    mock_settings,
-):
-    mock_settings.return_value = MagicMock()
-
-    mock_connection.return_value.__enter__ = MagicMock()
-    mock_connection.return_value.__exit__ = MagicMock(return_value=False)
+def test_pnl_rankings_database_error(mock_rankings, mock_connection):
+    mock_connection.return_value = MagicMock()
 
     mock_rankings.side_effect = Exception(
         "Database connection failed"
