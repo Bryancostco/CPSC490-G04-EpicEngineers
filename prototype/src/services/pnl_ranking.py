@@ -129,32 +129,44 @@ def build_wallet_summaries(
 
     Spent is calculated from buy trades only.
     ROI is None when total spent is zero.
+    A wallet is incomplete if any of its positions is incomplete.
     """
 
     realized_pnl = realized_pnl or {}
     unrealized_pnl = unrealized_pnl or {}
 
+    # Filter trades when an as-of timestamp is supplied.
     if as_of is not None:
         trades = [
             trade for trade in trades
             if trade.block_time <= as_of
         ]
 
+    # Build positions automatically if not provided.
+    if positions is None:
+        positions = build_positions(trades)
+
+    # Group trades by wallet.
     wallet_trades = {}
 
     for trade in trades:
-        wallet_trades.setdefault(trade.wallet, []).append(trade)
+        wallet_trades.setdefault(
+            trade.wallet, []
+        ).append(trade)
 
+    # Group positions by wallet.
     wallet_positions = {}
 
-    if positions is not None:
-        for key, position in positions.items():
-            wallet_positions.setdefault(key[0], []).append(position)
+    for key, position in positions.items():
+        wallet_positions.setdefault(
+            key[0], []
+        ).append(position)
 
     summaries = []
 
     for wallet, wallet_trade_list in wallet_trades.items():
 
+        # Aggregate realized PNL.
         realized = sum(
             (
                 pnl
@@ -164,6 +176,7 @@ def build_wallet_summaries(
             ZERO,
         )
 
+        # Aggregate unrealized PNL.
         unrealized = sum(
             (
                 pnl
@@ -175,6 +188,7 @@ def build_wallet_summaries(
 
         total_pnl = realized + unrealized
 
+        # Calculate total amount spent on buy trades.
         total_spent = sum(
             (
                 trade.shares * trade.price
@@ -184,21 +198,26 @@ def build_wallet_summaries(
             ZERO,
         )
 
+        # Calculate ROI.
         roi = (
             total_pnl / total_spent
             if total_spent > ZERO
             else None
         )
 
+        # First trade timestamp.
         first_trade = min(
             trade.block_time
             for trade in wallet_trade_list
         )
 
+        # Number of distinct markets.
         distinct_markets = len({
-            trade.market for trade in wallet_trade_list
+            trade.market
+            for trade in wallet_trade_list
         })
 
+        # Wallet is incomplete if any position is incomplete.
         incomplete = any(
             position.incomplete
             for position in wallet_positions.get(wallet, [])
@@ -258,7 +277,10 @@ def build_pnl_rankings(
             wallet.wallet.lower(),
         )
 
-    sorted_wallets = sorted(rankings, key=sort_key)
+    sorted_wallets = sorted(
+        rankings,
+        key=sort_key,
+    )
 
     result = [
         replace(wallet, rank=index)
@@ -364,4 +386,7 @@ def build_wallet_rankings(
         as_of=as_of,
     )
 
-    return build_pnl_rankings(summaries, config)
+    return build_pnl_rankings(
+        summaries,
+        config,
+    )
