@@ -46,12 +46,14 @@ missing variables. It never prints the password.
 
 ```bash
 cd prototype
-python src/app/leaderboard.py      # then open http://127.0.0.1:5000/
+python src/app/leaderboard.py      # then open http://127.0.0.1:8000/leaderboard
 ```
 
 The page shows the five demo wallets from the ranking spec's worked example,
 not SonarX data. `?sort=total_pnl` (the default) shows the PNL ranking and
-`?sort=roi` shows the ROI ranking. It needs no Snowflake credentials.
+`?sort=roi` shows the ROI ranking. It needs no Snowflake credentials. The page
+is a FastAPI router (`create_router` in `src/app/leaderboard.py`), so the
+results API app (#130) can include it next to its JSON endpoints.
 
 ## How to test
 
