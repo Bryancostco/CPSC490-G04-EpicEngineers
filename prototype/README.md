@@ -51,7 +51,10 @@ python src/app/leaderboard.py      # then open http://127.0.0.1:8000/leaderboard
 
 The page shows the five demo wallets from the ranking spec's worked example,
 not SonarX data. `?sort=total_pnl` (the default) shows the PNL ranking and
-`?sort=roi` shows the ROI ranking. It needs no Snowflake credentials. The page
+`?sort=roi` shows the ROI ranking. `?window=` picks the time window: `7d`,
+`30d`, `90d` or `all` (the default), the windows the approved question list
+settled (#127). The demo has results for all-time only, so the other windows
+say they have not been computed yet. It needs no Snowflake credentials. The page
 is a FastAPI router (`create_router` in `src/app/leaderboard.py`), so the
 results API app (#130) can include it next to its JSON endpoints.
 
