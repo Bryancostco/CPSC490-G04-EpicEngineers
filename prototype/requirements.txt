@@ -5,3 +5,5 @@ snowflake-connector-python==5.2.0
 python-dotenv==1.2.4
 # Runs the tests in prototype/tests (CI also installs it).
 pytest==9.2.0
+# Web framework for the dashboard pages (#126), with Jinja templates and a test client for pytest.
+Flask==3.1.3
