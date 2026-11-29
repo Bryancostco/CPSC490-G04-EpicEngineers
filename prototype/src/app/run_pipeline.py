@@ -7,7 +7,7 @@ Run from prototype/:
 
 Steps, in the order the specs define them: trades and resolutions in,
 positions and FIFO lots (#108), statuses (#109), realized PNL (#110),
-unrealized PNL, then the PNL and ROI rankings (#116, #117). Figures stay
+unrealized PNL (#111), then the PNL and ROI rankings (#116, #117). Figures stay
 Decimal and are rounded only when printed (pnl-calculation NFR-2).
 """
 from __future__ import annotations  # allow modern type hints
@@ -30,11 +30,11 @@ from services.pnl_ranking import (  # noqa: E402  rankings (#116, #117)
     build_pnl_rankings,  # PNL leaderboard
     build_roi_rankings,  # ROI leaderboard
     build_wallet_summaries,  # per wallet totals and activity counts
-    calculate_unrealized_pnl,  # unrealized PNL per position, until #176 merges
 )
 from services.positions import Trade, build_positions  # noqa: E402  positions and FIFO lots (#108)
 from services.realized_pnl import compute_realized_pnl  # noqa: E402  realized PNL (#110)
 from services.resolutions import Resolution, set_status  # noqa: E402  statuses (#109)
+from services.unrealized_pnl import compute_unrealized_pnl  # noqa: E402  unrealized PNL (#111)
 
 worked_example_path = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "pnl_worked_example.json"  # the spec's example
 worked_example_latest_prices = {"M1_YES": "0.55"}  # spec table: "M1 unresolved, latest YES price 0.55"
@@ -106,8 +106,7 @@ def run_pipeline(
     positions = build_positions(trades, as_of=as_of)  # positions and FIFO lots at T (#108)
     statuses = set_status(positions, resolutions, as_of)  # open or closed at T (#109)
     realized = {key: result.total for key, result in compute_realized_pnl(positions, statuses).items()}  # #110, per position
-    marks = {key: latest_prices[key[2]] for key in positions if key[2] in latest_prices}  # latest price per position's token
-    unrealized = calculate_unrealized_pnl(positions, statuses, marks)  # open positions only; raises if a price is missing
+    unrealized = {key: result.total for key, result in compute_unrealized_pnl(positions, statuses, latest_prices).items()}  # #111; raises if an open token has no price
     summaries = build_wallet_summaries(  # per wallet totals, spend, ROI and counts
         trades,  # trades in the window
         realized_pnl=realized,  # realized per position
