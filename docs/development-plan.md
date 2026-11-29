@@ -131,4 +131,6 @@ risk: we move it to an issue.
 | Code, issues, board and CI | This GitHub repository and its project board | Bryan Orozco |
 | Diagrams | Mermaid, with sources in `docs/design/diagrams/` | Bryan Orozco |
 | Proposal export to Word | pandoc with `proposal/reference.docx` | Leila De Belen |
-| Languages, frameworks and services for the prototype | Not chosen yet; decided in #52 and recorded in proposal §4 and `CLAUDE.md` | Bryan Orozco |
+| PNL pipeline | Python 3.12 running outside Snowflake, decided Nov 5, 2026 in #52 | Bryan Orozco |
+| Results storage | SQLite file through Python's `sqlite3`, decided Nov 28, 2026 in #177 | Kyle Quach |
+| Dashboard framework | Not chosen yet; Leila De Belen decides and records it in proposal §4 and `CLAUDE.md` | Leila De Belen |
