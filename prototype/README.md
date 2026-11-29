@@ -2,11 +2,7 @@
 
 > Epic: #24 · Stories: #25 · Feature: #84 · Task: #62
 
-Proof of concept for SNX-1: Polymarket PNL per proxy wallet from SonarX's
-Polygon data. The stack is recorded in `CLAUDE.md` (#52): Python 3.12 running
-outside Snowflake, with `snowflake-connector-python` for reads, exact
-decimals for money, and `pytest` on fixtures. The layout follows
-`docs/design/implementation.md`.
+Proof of concept for SNX-1: Polymarket PNL per proxy wallet from SonarX's Polygon data. The stack is recorded in `CLAUDE.md` (#52): Python 3.12 running outside Snowflake, with `snowflake-connector-python` for reads, exact decimals for money, and `pytest` on fixtures. The layout follows `docs/design/implementation.md`.
 
 ```text
 prototype/
@@ -14,10 +10,12 @@ prototype/
 ├── requirements.txt    pinned dependencies
 ├── pytest.ini          puts src/ on the import path for tests
 ├── src/
+    ├── main.py         FastAPI application entry point
 │   ├── config/         settings.py: reads and validates SNOWFLAKE_ variables
-│   ├── database/       snowflake_client.py: the only code that talks to Snowflake
-│   ├── services/       positions, PNL and ranking (no Snowflake imports)
-│   └── app/            smoke_query.py: command line entry points
+│   ├── database/       Snowflake connection and repository functions
+│   ├── services/       positions, PNL, rankings and precomputation
+│   ├── app/
+│   │   └── routes/     API endpoints for rankings and wallets
 └── tests/
     ├── unit/           run anywhere, no credentials
     ├── integration/    live Snowflake tests, skipped unless credentials are set
@@ -26,8 +24,7 @@ prototype/
 
 ## How to run
 
-Prerequisites: Python 3.12 and the Snowflake credentials SonarX shares
-through the Slack channel. Never commit them.
+Prerequisites: Python 3.12 and the Snowflake credentials SonarX shares through the Slack channel. Never commit them.
 
 ```bash
 cd prototype
@@ -39,20 +36,77 @@ cp .env.example .env               # Windows: copy .env.example .env
 python src/app/smoke_query.py      # prints the row count and where the session landed
 ```
 
-Without a complete `.env` the smoke run stops with exit code 2 and names the
-missing variables. It never prints the password.
+Without a complete `.env` the smoke run stops with exit code 2 and names the missing variables. It never prints the password.
+
+## How to start the API
+
+The prototype also provides a FastAPI application for retrieving precomputed wallet rankings and summaries.
+
+From the `prototype/` directory, start the development server:
+
+```bash
+python -m uvicorn main:app --app-dir src --reload
+```
+
+The API will be available at:
+
+```text
+http://127.0.0.1:8000
+```
+
+The `--reload` option automatically restarts the server when source files change.
+
+### API documentation
+
+Open the interactive FastAPI documentation in your browser:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+You can use this page to view and test the available endpoints.
+
+### Available API endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Check whether the API is running |
+| GET | `/health` | API health check |
+| GET | `/rankings/pnl` | Retrieve the precomputed PNL leaderboard |
+| GET | `/rankings/roi` | Retrieve the precomputed ROI leaderboard |
+| GET | `/wallets/{wallet_address}` | Retrieve an individual wallet summary |
+
+### API behavior
+
+- PNL rankings are ordered by total PNL.
+- ROI rankings apply the configured minimum activity thresholds before ranking wallets.
+- Both leaderboards retrieve precomputed results from Snowflake.
+- Wallet summary endpoints retrieve stored aggregate statistics.
+- API requests do not recalculate PNL or ROI.
+
+Actual leaderboard results require valid Snowflake credentials and a published snapshot containing both PNL and ROI rankings.
+
+### Stopping the API
+
+To stop the development server, press `Ctrl + C` in the terminal running Uvicorn.
 
 ## How to test
 
+Run all tests from the `prototype/` directory:
+
 ```bash
-cd prototype
 python -m pytest -q
 ```
 
-CI runs the same command on every pull request (job **Prototype build &
-tests**). Unit tests use fakes and fixtures, so they need no credentials. The
-live smoke test in `tests/integration/` is skipped unless every `SNOWFLAKE_`
-variable is set.
+To run only unit tests:
+
+```bash
+python -m pytest tests/unit -v
+```
+
+CI runs the same full test command on every pull request (job **Prototype build & tests**). Unit tests use fakes and fixtures, so they need no credentials. API tests also mock database connections, allowing endpoints to be tested without connecting to Snowflake.
+
+The live smoke test in `tests/integration/` is skipped unless every `SNOWFLAKE_` variable is set.
 
 ## Troubleshooting
 
@@ -61,6 +115,9 @@ variable is set.
 | `Missing Snowflake settings: ...` | Copy `.env.example` to `.env` in `prototype/` and fill in the named variables |
 | `ModuleNotFoundError: config` when running a test file directly | Run `python -m pytest` from `prototype/`, which reads `pytest.ini` |
 | Authentication or permission errors | Check the values with SonarX in Slack; do not paste credentials into an issue, a PR or a prompt |
+| API returns HTTP 500 | Check that the `.env` file contains all required Snowflake credentials and that Snowflake is accessible |
+| `ModuleNotFoundError: uvicorn` | Run `pip install -r requirements.txt` |
+| API server address already in use | Stop the other server or use a different port with `--port` |
 
 ## Status
 

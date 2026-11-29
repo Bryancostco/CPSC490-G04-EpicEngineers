@@ -1,7 +1,4 @@
 
-from decimal import Decimal
-
-
 def create_tables(connection):
     """Create persistent tables for precomputed results."""
 
@@ -14,11 +11,11 @@ def create_tables(connection):
             STATUS VARCHAR NOT NULL
         )
         """,
-
         """
         CREATE TABLE IF NOT EXISTS WALLET_RANKINGS (
             SNAPSHOT_ID VARCHAR NOT NULL,
             WALLET VARCHAR NOT NULL,
+            RANKING_TYPE VARCHAR NOT NULL DEFAULT 'PNL',
             RANK NUMBER NOT NULL,
             TOTAL_PNL NUMBER(38,18),
             TOTAL_SPENT NUMBER(38,18),
@@ -28,7 +25,6 @@ def create_tables(connection):
             UNREALIZED_PNL NUMBER(38,18)
         )
         """,
-
         """
         CREATE TABLE IF NOT EXISTS WALLET_SUMMARIES (
             SNAPSHOT_ID VARCHAR NOT NULL,
@@ -51,6 +47,24 @@ def create_tables(connection):
     try:
         for statement in statements:
             cursor.execute(statement)
+
+        # Migrate an existing WALLET_RANKINGS table.
+        cursor.execute(
+            """
+            ALTER TABLE WALLET_RANKINGS
+            ADD COLUMN IF NOT EXISTS RANKING_TYPE VARCHAR DEFAULT 'PNL'
+            """
+        )
+
+        # Existing ranking records represent the PNL leaderboard.
+        cursor.execute(
+            """
+            UPDATE WALLET_RANKINGS
+            SET RANKING_TYPE = 'PNL'
+            WHERE RANKING_TYPE IS NULL
+            """
+        )
+
     finally:
         cursor.close()
 
@@ -61,29 +75,44 @@ def publish_snapshot(
     as_of,
     rankings,
     summaries,
+    roi_rankings=None,
 ):
-    """Write rankings and summaries and publish them atomically."""
+    """Write both leaderboards and summaries as one snapshot."""
+
+    if roi_rankings is None:
+        roi_rankings = []
 
     cursor = connection.cursor()
 
     try:
         cursor.execute("BEGIN")
 
-        # Write ranking records.
-        ranking_rows = [
-            (
-                snapshot_id,
-                r.wallet,
-                r.rank,
-                str(r.total_pnl),
-                str(r.total_spent),
-                str(r.roi) if r.roi is not None else None,
-                r.first_trade,
-                str(r.realized_pnl),
-                str(r.unrealized_pnl),
-            )
-            for r in rankings
-        ]
+        # Combine PNL and ROI rankings, preserving their separate ranks.
+        ranking_rows = []
+
+        for ranking_type, ranking_list in (
+            ("PNL", rankings),
+            ("ROI", roi_rankings),
+        ):
+            for ranking in ranking_list:
+                ranking_rows.append(
+                    (
+                        snapshot_id,
+                        ranking.wallet,
+                        ranking_type,
+                        ranking.rank,
+                        str(ranking.total_pnl),
+                        str(ranking.total_spent),
+                        (
+                            str(ranking.roi)
+                            if ranking.roi is not None
+                            else None
+                        ),
+                        ranking.first_trade,
+                        str(ranking.realized_pnl),
+                        str(ranking.unrealized_pnl),
+                    )
+                )
 
         if ranking_rows:
             cursor.executemany(
@@ -91,6 +120,7 @@ def publish_snapshot(
                 INSERT INTO WALLET_RANKINGS (
                     SNAPSHOT_ID,
                     WALLET,
+                    RANKING_TYPE,
                     RANK,
                     TOTAL_PNL,
                     TOTAL_SPENT,
@@ -99,27 +129,27 @@ def publish_snapshot(
                     REALIZED_PNL,
                     UNREALIZED_PNL
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 ranking_rows,
             )
 
-        # Write wallet summary records.
+        # Write all wallet summaries.
         summary_rows = [
             (
                 snapshot_id,
-                s.wallet,
-                s.total_positions,
-                s.open_positions,
-                s.closed_positions,
-                str(s.realized_pnl),
-                str(s.unrealized_pnl),
-                str(s.total_pnl),
-                str(s.total_volume),
-                str(s.total_spent),
-                s.incomplete_positions,
+                summary.wallet,
+                summary.total_positions,
+                summary.open_positions,
+                summary.closed_positions,
+                str(summary.realized_pnl),
+                str(summary.unrealized_pnl),
+                str(summary.total_pnl),
+                str(summary.total_volume),
+                str(summary.total_spent),
+                summary.incomplete_positions,
             )
-            for s in summaries.values()
+            for summary in summaries.values()
         ]
 
         if summary_rows:
@@ -143,7 +173,7 @@ def publish_snapshot(
                 summary_rows,
             )
 
-        # Publish only after both datasets are inserted.
+        # Publish only after both datasets have been inserted.
         cursor.execute(
             """
             INSERT INTO SNAPSHOT_RUNS (
@@ -182,14 +212,20 @@ def get_current_snapshot_id(connection):
         )
 
         row = cursor.fetchone()
-
         return row[0] if row else None
 
     finally:
         cursor.close()
 
 
-def get_all_rankings(connection):
+def get_all_rankings(connection, ranking_type="PNL"):
+    """Retrieve one precomputed leaderboard."""
+
+    ranking_type = ranking_type.upper()
+
+    if ranking_type not in ("PNL", "ROI"):
+        raise ValueError("ranking_type must be PNL or ROI")
+
     snapshot_id = get_current_snapshot_id(connection)
 
     if snapshot_id is None:
@@ -200,12 +236,22 @@ def get_all_rankings(connection):
     try:
         cursor.execute(
             """
-            SELECT *
+            SELECT
+                SNAPSHOT_ID,
+                WALLET,
+                RANK,
+                TOTAL_PNL,
+                TOTAL_SPENT,
+                ROI,
+                FIRST_TRADE,
+                REALIZED_PNL,
+                UNREALIZED_PNL
             FROM WALLET_RANKINGS
             WHERE SNAPSHOT_ID = %s
+              AND RANKING_TYPE = %s
             ORDER BY RANK ASC
             """,
-            (snapshot_id,),
+            (snapshot_id, ranking_type),
         )
 
         return cursor.fetchall()
