@@ -98,11 +98,27 @@ def format_percent(value: Decimal | None) -> str:
     return f"{(value * HUNDRED).quantize(CENT, rounding=ROUND_HALF_UP)}%"  # two decimals
 
 
+def format_price(value: Decimal | None) -> str:
+    """Show a price per share to four decimals, as the ranking spec does (0.3429); empty stays empty."""
+    if value is None:  # trader-ranking.md FR-18: no buys, nothing to divide
+        return EMPTY
+    return str(value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+
+
+def format_days(value: Decimal | None) -> str:
+    """Show a number of days to one decimal; empty stays empty, never 0 days."""
+    if value is None:  # trader-ranking.md FR-18: nothing to average
+        return EMPTY
+    return f"{value.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)} days"
+
+
 def _templates() -> Jinja2Templates:
     """Load the page templates with the display filters; Jinja escapes HTML by default."""
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
     templates.env.filters["money"] = format_money  # {{ value | money }}
     templates.env.filters["percent"] = format_percent  # {{ value | percent }}
+    templates.env.filters["price"] = format_price  # {{ value | price }}
+    templates.env.filters["days"] = format_days  # {{ value | days }}
     return templates
 
 
@@ -216,6 +232,7 @@ def create_router(
                 "row": row,
                 "roi_row": results.roi_row(address) if row is not None else None,
                 "win_rate": results.win_rate(address) if row is not None else None,
+                "behavior": results.behavior_for(address) if row is not None else None,
                 "positions": positions,
                 "open_positions": tuple(p for p in positions or () if p.is_open),
                 "closed_positions": tuple(p for p in positions or () if not p.is_open),
@@ -303,6 +320,7 @@ def main() -> int:
 
     from app.demo_data import (  # demo rows
         demo_as_of,
+        demo_behavior,
         demo_note,
         demo_positions,
         demo_win_rates,
@@ -312,7 +330,7 @@ def main() -> int:
     )
 
     results = build_leaderboard_results(  # once, ahead of any page request
-        spec_example_wallets(), spec_config, demo_as_of, demo_window, demo_win_rates, demo_positions()
+        spec_example_wallets(), spec_config, demo_as_of, demo_window, demo_win_rates, demo_positions(), demo_behavior()
     )
     note = demo_note  # this run shows the demo wallets, so say so on the page
     app = create_app({demo_window: results}, note)  # the other windows show "not computed yet"

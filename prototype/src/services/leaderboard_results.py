@@ -29,6 +29,7 @@ from services.pnl_ranking import (  # the ranking rules from docs/specs/trader-r
     build_pnl_rankings,
     build_roi_rankings,
 )
+from services.wallet_behavior import WalletBehavior  # stored behavior for the wallet lookup page (#129)
 from services.wallet_positions import PositionRow  # stored rows for the wallet lookup page (#128)
 
 
@@ -72,6 +73,11 @@ class LeaderboardResults:
     win_rates: Mapping[str, Decimal | None]  # wallet to win rate (trader-ranking FR-12); None is empty
     orderings: Mapping[str, tuple[WalletRanking, ...]]  # one row order per sort key, built ahead of time
     positions: Mapping[str, tuple[PositionRow, ...]]  # wallet to its position rows (#128); may be missing
+    behavior: Mapping[str, WalletBehavior]  # wallet to its trading behavior (#129); may be missing
+
+    def behavior_for(self, wallet: str) -> WalletBehavior | None:
+        """Return the wallet's stored trading behavior, or None when none was stored for it."""
+        return self.behavior.get(wallet)
 
     def positions_for(self, wallet: str) -> tuple[PositionRow, ...] | None:
         """Return the wallet's stored position rows, or None when none were stored for it."""
@@ -102,6 +108,7 @@ def build_leaderboard_results(
     window: str,
     win_rates: Mapping[str, Decimal | None] | None = None,
     positions: Mapping[str, tuple[PositionRow, ...]] | None = None,
+    behavior: Mapping[str, WalletBehavior] | None = None,
 ) -> LeaderboardResults:
     """Run both rankings once for one window and keep the results for the pages to read.
 
@@ -109,7 +116,8 @@ def build_leaderboard_results(
     them and does not filter trades by time. win_rates maps a wallet to its win
     rate from services.trading_metrics (#118); a wallet missing from it shows
     an empty win rate. positions maps a wallet to its rows from
-    services.wallet_positions (#128), shown on the wallet lookup page.
+    services.wallet_positions (#128), and behavior maps a wallet to its record
+    from services.wallet_behavior (#129); both are shown on the wallet lookup page.
     """
     if window not in WINDOW_KEYS:  # a result set must name one of the approved windows
         raise ValueError(f"window must be one of {', '.join(WINDOW_KEYS)}, got {window!r}")
@@ -132,4 +140,5 @@ def build_leaderboard_results(
         win_rates=rates,
         orderings=MappingProxyType(orderings),
         positions=MappingProxyType(dict(positions or {})),
+        behavior=MappingProxyType(dict(behavior or {})),
     )

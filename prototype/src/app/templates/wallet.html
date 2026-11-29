@@ -45,11 +45,48 @@
       <tr><th scope="row">Total PNL (USD)</th><td>{{ row.total_pnl | money }}</td></tr>
       <tr><th scope="row">Total amount spent (USD)</th><td>{{ row.total_spent | money }}</td></tr>
       <tr><th scope="row">ROI</th><td>{{ row.roi | percent }}</td></tr>
-      <tr><th scope="row">Win rate</th><td>{{ win_rate | percent }}</td></tr>
+      {% if behavior is none %}<tr><th scope="row">Win rate</th><td>{{ win_rate | percent }}</td></tr>{% endif %}
       <tr><th scope="row">Trades in the window</th><td>{{ row.trade_count }}</td></tr>
       <tr><th scope="row">Distinct markets in the window</th><td>{{ row.distinct_markets }}</td></tr>
     </tbody>
   </table>
+
+  <h2>Trading behavior</h2>
+  {% if behavior is none %}
+  <p class="meta">No trading behavior is stored for this wallet yet.</p>
+  {% else %}
+  <table class="figures" aria-label="Trading behavior">
+    <tbody>
+      <tr><th scope="row">Win rate</th><td>{{ behavior.win_rate | percent }}</td></tr>
+      <tr><th scope="row">Average entry price</th><td>{{ behavior.average_entry_price | price }}</td></tr>
+      <tr><th scope="row">Holding period, mean</th><td>{{ behavior.mean_holding_days | days }}</td></tr>
+      <tr><th scope="row">Holding period, median</th><td>{{ behavior.median_holding_days | days }}</td></tr>
+      <tr><th scope="row">Open positions</th><td>{{ behavior.open_position_count }}</td></tr>
+      <tr><th scope="row">Incomplete positions</th><td>{{ behavior.incomplete_position_count }}</td></tr>
+      <tr><th scope="row">Primary category</th><td>{{ behavior.primary_category or "—" }}</td></tr>
+    </tbody>
+  </table>
+
+  <table aria-label="Market categories traded">
+    <thead><tr><th>Category</th><th class="num">Share of amount spent</th><th class="num">Total PNL (USD)</th></tr></thead>
+    <tbody>
+      {% for c in behavior.categories %}
+      <tr>
+        <td>{{ c.category }}{% if c.category == behavior.primary_category %} <span class="meta">(primary)</span>{% endif %}</td>
+        <td class="num">{{ c.share_of_amount_spent | percent }}</td>
+        <td class="num">{{ c.total_pnl | money }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3">No categories traded.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if behavior.open_position_ages %}
+  <p class="meta">Open position ages at the as of time:
+    {% for age in behavior.open_position_ages %}{{ age.key[2] }} {{ age.days | days }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+  <p class="note">Win rate and holding period count only closed positions that are not incomplete. A dash means there is nothing to compute, not zero.</p>
+  {% endif %}
 
   {% if positions is none %}
   <h2>Positions</h2>
