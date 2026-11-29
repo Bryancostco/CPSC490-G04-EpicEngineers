@@ -7,6 +7,13 @@ dates, the as of time, and the split of total PNL into realized and unrealized
 (all realized, which matches wallet W's split in the position spec's example,
 where nothing is unrealized once M1 has resolved). This file is demo data, not
 SonarX data.
+
+Window (#127): the spec computes these figures over its 12 month window, which
+is not one of the leaderboard's windows. Every demo wallet's first trade is
+after 2025-04-01, inside the 12 months before the as of time, so the wallets
+have no trades before the window and their 12 month figures are also their
+all-time figures. The demo therefore files them under the all-time window and
+has no result sets for 7d, 30d or 90d.
 """
 from __future__ import annotations  # allow modern type hints
 
@@ -28,6 +35,9 @@ demo_note = "Demo data: the five wallets in the ranking spec's worked example, n
 
 # The moment the demo rankings describe (made up).
 demo_as_of = datetime(2026, 4, 1, tzinfo=timezone.utc)
+
+# The window the demo rankings cover (see the module docstring).
+demo_window = "all"
 
 
 def _wallet(
