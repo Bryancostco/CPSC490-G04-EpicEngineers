@@ -1,9 +1,12 @@
-# Prototype dependencies, pinned (stack recorded in #52: Python 3.12 outside Snowflake).
+# Prototype dependencies, pinned (Python 3.12 outside Snowflake).
+
 # Reads trades and resolutions from SonarX's Snowflake account.
 snowflake-connector-python==5.2.0
-# Loads a local, untracked .env file into the environment for local runs.
+
+# Loads a local, untracked .env file into the environment.
 python-dotenv==1.2.4
-# Runs the tests in prototype/tests (CI also installs it).
+
+# Runs the tests in prototype/tests.
 pytest==9.2.0
 # Web framework for the dashboard pages (#126), the same one the results API uses (#130).
 fastapi==0.162.7
