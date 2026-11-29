@@ -17,7 +17,7 @@ prototype/
 │   ├── config/         settings.py: reads and validates SNOWFLAKE_ variables
 │   ├── database/       snowflake_client.py: the only code that talks to Snowflake
 │   ├── services/       positions, PNL and ranking (no Snowflake imports)
-│   └── app/            smoke_query.py: command line entry points
+│   └── app/            smoke_query.py and leaderboard.py: command line and web entry points
 └── tests/
     ├── unit/           run anywhere, no credentials
     ├── integration/    live Snowflake tests, skipped unless credentials are set
@@ -41,6 +41,19 @@ python src/app/smoke_query.py      # prints the row count and where the session 
 
 Without a complete `.env` the smoke run stops with exit code 2 and names the
 missing variables. It never prints the password.
+
+### Run the leaderboard page
+
+```bash
+cd prototype
+python src/app/leaderboard.py      # then open http://127.0.0.1:8000/leaderboard
+```
+
+The page shows the five demo wallets from the ranking spec's worked example,
+not SonarX data. `?sort=total_pnl` (the default) shows the PNL ranking and
+`?sort=roi` shows the ROI ranking. It needs no Snowflake credentials. The page
+is a FastAPI router (`create_router` in `src/app/leaderboard.py`), so the
+results API app (#130) can include it next to its JSON endpoints.
 
 ## Run the pipeline end to end
 

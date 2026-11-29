@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Trader leaderboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 62rem; padding: 0 1rem; color: #1f2937; }
+    h1 { margin-bottom: 0.25rem; }
+    .meta { color: #4b5563; margin: 0.25rem 0; }
+    nav { margin: 1rem 0; }
+    nav a { margin-right: 1rem; }
+    nav a[aria-current="true"] { font-weight: 700; text-decoration: none; color: #111827; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e7eb; text-align: right; }
+    th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+    .flag { color: #b45309; }
+    .note { color: #4b5563; font-size: 0.9rem; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Trader leaderboard</h1>
+  <p class="meta">As of {{ as_of.strftime("%Y-%m-%d %H:%M %Z") }}. Window: the 12 months ending at the as of time.</p>
+  {% if sort == sort_roi %}
+  <p class="meta">ROI ranking thresholds: at least {{ config.min_distinct_markets }} markets,
+    at least {{ config.min_trades }} trades, at least {{ config.min_total_spent | money }} USD spent. Top {{ config.top_n }} wallets.</p>
+  {% else %}
+  <p class="meta">PNL ranking: all wallets, top {{ config.top_n }}.</p>
+  {% endif %}
+
+  <nav aria-label="Sort the leaderboard">
+    Sort by:
+    <a href="?sort={{ sort_total_pnl }}"{% if sort == sort_total_pnl %} aria-current="true"{% endif %}>Total PNL</a>
+    <a href="?sort={{ sort_roi }}"{% if sort == sort_roi %} aria-current="true"{% endif %}>ROI</a>
+  </nav>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Rank</th>
+        <th>Wallet</th>
+        <th>Realized PNL (USD)</th>
+        <th>Unrealized PNL (USD)</th>
+        <th>Total PNL (USD)</th>
+        <th>ROI</th>
+        <th>Win rate</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.rank }}</td>
+        <td>{{ row.wallet }}{% if row.incomplete %} <span class="flag">incomplete</span>{% endif %}</td>
+        <td>{{ row.realized_pnl | money }}</td>
+        <td>{{ row.unrealized_pnl | money }}</td>
+        <td>{{ row.total_pnl | money }}</td>
+        <td>{{ row.roi | percent }}</td>
+        <td title="Win rate needs the trading behavior metrics (#119), which are not built yet.">&mdash;</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7">No wallets in this ranking.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if source_note %}<p class="note">{{ source_note }}</p>{% endif %}
+  <p class="note">Unrealized PNL is marked at the last traded price. A wallet marked incomplete sold shares it never bought inside the window, so part of its PNL is unknown.</p>
+</body>
+</html>

@@ -5,3 +5,11 @@ snowflake-connector-python==5.2.0
 python-dotenv==1.2.4
 # Runs the tests in prototype/tests (CI also installs it).
 pytest==9.2.0
+# Web framework for the dashboard pages (#126), the same one the results API uses (#130).
+fastapi==0.162.7
+# Renders the server side page templates (FastAPI's Jinja2Templates).
+jinja2==3.1.6
+# Runs the FastAPI app locally.
+uvicorn==0.54.0
+# HTTP client behind FastAPI's TestClient, so pytest can request pages without a server.
+httpx==0.28.1
