@@ -63,6 +63,12 @@ def worked_example_latest_prices(worked_example) -> dict[str, Decimal]:
 
 
 @pytest.fixture
+def worked_example_market_categories(worked_example) -> dict[str, str]:
+    """Return the worked example's category per market, a fixture value until Q3 (#115) is answered."""
+    return dict(worked_example["market_categories"])  # market id to category
+
+
+@pytest.fixture
 def worked_example_as_of(worked_example) -> dict[str, datetime]:
     """Return the worked example's two as of times: M1 unresolved and M1 resolved."""
     return {name: datetime.fromisoformat(value) for name, value in worked_example["as_of"].items()}  # parse both
