@@ -13,10 +13,12 @@ from services.resolutions import (
 )
 
 from services.pnl_ranking import (
-    WalletRanking,
+    RankingConfig,
     calculate_realized_pnl,
     calculate_unrealized_pnl,
-    build_wallet_rankings,
+    build_wallet_summaries as build_wallet_activity_summaries,
+    build_pnl_rankings,
+    build_roi_rankings,
 )
 
 from database.rankings_repository import (
@@ -111,19 +113,16 @@ def build_wallet_summaries(
     return summaries
 
 
+
 def precompute_leaderboard(
     trades: list[Trade],
     resolutions: list[Resolution],
     mark_prices: dict,
     as_of: datetime,
     connection,
+    config: RankingConfig = RankingConfig(),
 ):
-    """
-    Compute and publish a complete leaderboard snapshot.
-
-    mark_prices:
-        Mapping of PositionKey -> current price per share.
-    """
+    """Compute and publish PNL and ROI leaderboard snapshots."""
 
     # 1. Build positions once.
     positions = build_positions(
@@ -151,36 +150,51 @@ def precompute_leaderboard(
         mark_prices,
     )
 
-    # 5. Build rankings.
-    rankings = build_wallet_rankings(
+    # 5. Build summaries for every wallet.
+    wallet_activity = build_wallet_activity_summaries(
         trades=trades,
         realized_pnl=realized_pnl,
         unrealized_pnl=unrealized_pnl,
+        positions=positions,
         as_of=as_of,
     )
 
-    # 6. Build wallet summaries.
+    # 6. Build separate precomputed leaderboards.
+    pnl_rankings = build_pnl_rankings(
+        wallet_activity,
+        config,
+    )
+
+    roi_rankings = build_roi_rankings(
+        wallet_activity,
+        config,
+    )
+
+    # 7. Build summaries for every wallet, not just PNL top N.
     summaries = build_wallet_summaries(
         trades=trades,
         positions=positions,
         statuses=statuses,
-        rankings=rankings,
+        rankings=wallet_activity,
     )
 
-    # 7. Publish both datasets as one snapshot.
+    # 8. Publish both leaderboards and summaries.
     snapshot_id = str(uuid4())
 
     publish_snapshot(
         connection=connection,
         snapshot_id=snapshot_id,
         as_of=as_of,
-        rankings=rankings,
+        rankings=pnl_rankings,
+        roi_rankings=roi_rankings,
         summaries=summaries,
     )
 
     return {
         "snapshot_id": snapshot_id,
-        "wallet_count": len(rankings),
+        "wallet_count": len(wallet_activity),
+        "pnl_ranking_count": len(pnl_rankings),
+        "roi_ranking_count": len(roi_rankings),
         "position_count": len(positions),
         "as_of": as_of,
     }
