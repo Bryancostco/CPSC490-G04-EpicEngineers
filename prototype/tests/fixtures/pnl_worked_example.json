@@ -67,5 +67,9 @@
   "as_of": {
     "m1_unresolved": "2026-02-25T00:00:00+00:00",
     "m1_resolved": "2026-04-01T00:00:00+00:00"
+  },
+  "_latest_prices_source": "Fixture value from the spec's worked example ('latest YES price 0.55'), used for #111 until open question Q3 (#107) says which table and column hold the latest price.",
+  "latest_prices": {
+    "M1_YES": "0.55"
   }
 }
