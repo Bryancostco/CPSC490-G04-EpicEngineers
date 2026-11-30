@@ -4,18 +4,25 @@ Run from prototype/:
     python src/app/run_pipeline.py                         # worked example, M1 unresolved
     python src/app/run_pipeline.py --case m1_resolved      # worked example, M1 resolved
     python src/app/run_pipeline.py --live --as-of 2026-11-28T00:00:00+00:00 --latest-price TOKEN=0.55
+    python src/app/run_pipeline.py --demo                  # synthetic demo dataset (#196)
+    python src/app/run_pipeline.py --demo --store          # ... and publish it to prototype/results.db
+    python src/app/run_pipeline.py --demo --store out.db   # ... or to another SQLite file
 
 Steps, in the order the specs define them: trades and resolutions in,
 positions and FIFO lots (#108), statuses (#109), realized PNL (#110),
 unrealized PNL (#111), then the PNL and ROI rankings (#116, #117). Figures stay
 Decimal and are rounded only when printed (pnl-calculation NFR-2).
+
+With --store, the run's two leaderboards and every wallet's summary are
+published as one snapshot in the SQLite results file (#177) through
+database.rankings_repository.publish_snapshot, the file the results API reads.
 """
 from __future__ import annotations  # allow modern type hints
 
 import argparse  # command line options
 import json  # read the worked example fixture
 import sys  # exit codes and the import path
-from dataclasses import dataclass  # the run's result record
+from dataclasses import dataclass, field  # the run's result record
 from datetime import datetime  # the as of time
 from decimal import ROUND_HALF_UP, Decimal  # exact numbers and display rounding
 from pathlib import Path  # locate files relative to this script
@@ -31,13 +38,14 @@ from services.pnl_ranking import (  # noqa: E402  rankings (#116, #117)
     build_roi_rankings,  # ROI leaderboard
     build_wallet_summaries,  # per wallet totals and activity counts
 )
-from services.positions import Trade, build_positions  # noqa: E402  positions and FIFO lots (#108)
+from services.positions import Position, PositionKey, Trade, build_positions  # noqa: E402  positions and FIFO lots (#108)
 from services.realized_pnl import compute_realized_pnl  # noqa: E402  realized PNL (#110)
-from services.resolutions import Resolution, set_status  # noqa: E402  statuses (#109)
+from services.resolutions import PositionStatus, Resolution, set_status  # noqa: E402  statuses (#109)
 from services.unrealized_pnl import compute_unrealized_pnl  # noqa: E402  unrealized PNL (#111)
 
 worked_example_path = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "pnl_worked_example.json"  # the spec's example
 worked_example_latest_prices = {"M1_YES": "0.55"}  # spec table: "M1 unresolved, latest YES price 0.55"
+demo_dataset_path = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "demo_dataset.json"  # synthetic data (#196)
 spec_config = RankingConfig(  # starting thresholds from docs/specs/trader-ranking.md
     min_distinct_markets=10,  # distinct markets
     min_trades=30,  # trades
@@ -55,6 +63,9 @@ class PipelineResult:
     pnl_ranking: list[WalletRanking]  # top N by total PNL
     roi_ranking: list[WalletRanking]  # top N eligible wallets by ROI
     position_count: int  # positions built, for the summary line
+    wallet_summaries: list[WalletRanking] = field(default_factory=list, repr=False)  # every wallet, before ranking (for --store)
+    positions: dict[PositionKey, Position] = field(default_factory=dict, repr=False)  # positions at T (for --store)
+    statuses: dict[PositionKey, PositionStatus] = field(default_factory=dict, repr=False)  # open or closed at T (for --store)
 
 
 def parse_latest_prices(pairs: list[str]) -> dict[str, Decimal]:
@@ -81,6 +92,24 @@ def load_worked_example(case: str) -> tuple[list[Trade], list[Resolution], datet
         rows_to_resolutions(resolution_rows),  # Resolution records
         datetime.fromisoformat(data["as_of"][case]),  # T for this case
         latest,  # latest prices
+    )  # end of the inputs
+
+
+def load_demo_dataset() -> tuple[list[Trade], list[Resolution], datetime, dict[str, Decimal]]:
+    """Return the synthetic demo dataset's trades, resolutions, as of time and latest prices (#196).
+
+    The rows go through the same conversion as the extract's rows (#179), so
+    the demo exercises the code a SonarX run would. The data is made up; see
+    tests/fixtures/make_demo_dataset.py.
+    """
+    data = json.loads(demo_dataset_path.read_text(encoding="utf-8"))  # parse the fixture
+    trade_rows = [{key.upper(): value for key, value in row.items()} for row in data["trades"]]  # shape like extract rows
+    resolution_rows = [{key.upper(): value for key, value in row.items()} for row in data["resolutions"]]  # same for resolutions
+    return (  # the four inputs the pipeline needs
+        rows_to_trades(trade_rows),  # Trade records
+        rows_to_resolutions(resolution_rows),  # Resolution records
+        datetime.fromisoformat(data["as_of"]),  # T
+        {token: Decimal(price) for token, price in data["latest_prices"].items()},  # exact latest prices
     )  # end of the inputs
 
 
@@ -120,7 +149,35 @@ def run_pipeline(
         pnl_ranking=build_pnl_rankings(summaries, config),  # PNL leaderboard, not filtered (FR-6)
         roi_ranking=build_roi_rankings(summaries, config),  # ROI leaderboard, eligible wallets only
         position_count=len(positions),  # for the summary line
+        wallet_summaries=summaries,  # every wallet, kept for --store
+        positions=positions,  # kept for --store
+        statuses=statuses,  # kept for --store
     )  # end of the result
+
+
+def store_result(result: PipelineResult, trades: list[Trade], connection, snapshot_id: str | None = None) -> str:
+    """Publish one run's leaderboards and wallet summaries as one SQLite snapshot (#177); return its id.
+
+    Uses the schema and writer the results API already reads
+    (database.rankings_repository), so stored figures are the ones this run
+    printed. Figures are stored as text and read back as Decimal.
+    """
+    from uuid import uuid4  # a fresh snapshot id per run, as pnl_precompute does
+
+    from database.rankings_repository import create_tables, publish_snapshot  # the results file's schema and writer
+    from services.pnl_precompute import build_wallet_summaries as build_stored_summaries  # one summary row per wallet
+
+    snapshot_id = snapshot_id or str(uuid4())  # the caller may fix it, for tests
+    create_tables(connection)  # a new file gets its tables
+    publish_snapshot(  # one atomic write: rolled back if any row fails
+        connection=connection,  # the results file
+        snapshot_id=snapshot_id,  # this run
+        as_of=result.as_of,  # T
+        rankings=result.pnl_ranking,  # PNL leaderboard, top N
+        roi_rankings=result.roi_ranking,  # ROI leaderboard, top N eligible
+        summaries=build_stored_summaries(trades, result.positions, result.statuses, result.wallet_summaries),  # every wallet
+    )  # end of the write
+    return snapshot_id  # so the caller can say which snapshot it wrote
 
 
 def money(value: Decimal) -> str:
@@ -168,7 +225,13 @@ def build_parser() -> argparse.ArgumentParser:
     """Return the command line options."""
     parser = argparse.ArgumentParser(description="Run the PNL pipeline and print both leaderboards.")  # the parser
     parser.add_argument("--case", default="m1_unresolved", help="worked example case: m1_unresolved or m1_resolved")  # which T
-    parser.add_argument("--live", action="store_true", help="read from SonarX's Snowflake instead of the worked example")  # data source
+    source = parser.add_mutually_exclusive_group()  # one data source per run
+    source.add_argument("--live", action="store_true", help="read from SonarX's Snowflake instead of the worked example")  # data source
+    source.add_argument("--demo", action="store_true", help="use the synthetic demo dataset (#196) instead of the worked example")  # data source
+    parser.add_argument(  # where results go, if anywhere
+        "--store", nargs="?", const="default", metavar="PATH",
+        help="publish the results to SQLite: prototype/results.db, or PATH if given",
+    )  # end of --store
     parser.add_argument("--as-of", help="as of time T with a time zone, required with --live")  # T for live runs
     parser.add_argument("--latest-price", action="append", default=[], help="TOKEN=PRICE for an open position, repeatable")  # marks
     parser.add_argument("--min-markets", type=int, default=spec_config.min_distinct_markets, help="ROI threshold: distinct markets")  # FR-6
@@ -194,6 +257,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("--live needs --as-of, for example 2026-11-28T00:00:00+00:00")  # stop loudly
             as_of = datetime.fromisoformat(args.as_of)  # parse T
             trades, resolutions = load_live(as_of)  # read and convert
+        elif args.demo:  # the synthetic demo dataset
+            trades, resolutions, as_of, demo_prices = load_demo_dataset()  # fixture inputs
+            latest_prices = {**demo_prices, **latest_prices}  # options override the dataset's prices
         else:  # the worked example
             trades, resolutions, as_of, example_prices = load_worked_example(args.case)  # fixture inputs
             latest_prices = {**example_prices, **latest_prices}  # options override the spec's price
@@ -202,6 +268,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)  # say what went wrong
         return 2  # usage error
     print(format_result(result))  # the leaderboards
+    if args.store is not None:  # publish the run to SQLite
+        import sqlite3  # standard library (#177)
+
+        from database.sqlite_client import DATABASE_PATH  # prototype/results.db
+
+        path = DATABASE_PATH if args.store == "default" else Path(args.store)  # where to write
+        connection = sqlite3.connect(path, timeout=30)  # same settings as database.sqlite_client
+        try:  # always close the file
+            snapshot_id = store_result(result, trades, connection)  # one snapshot
+        finally:
+            connection.close()
+        print(f"\nStored snapshot {snapshot_id} in {path}")  # say where the results went
     return 0  # success
 
 
