@@ -152,3 +152,74 @@ def spec_example_wallets() -> list[WalletRanking]:
         _wallet("W", 2, 4, "120.00", "-6.00", "-0.05", datetime(2026, 1, 10, tzinfo=timezone.utc)),
         _wallet("V", 20, 100, "8000.00", "-200.00", "-0.025", datetime(2025, 4, 20, tzinfo=timezone.utc)),
     ]
+
+
+# --- The synthetic demo dataset (#196) for the running dashboard ---------------
+
+# How far back each leaderboard window reaches from T (dashboard-questions.md §4 item 4).
+# "all" takes every trade in the data; the demo dataset itself starts 365 days before T.
+window_days = {"7d": 7, "30d": 30, "90d": 90, "all": None}
+
+# Shown under the tables when the dashboard runs on the synthetic dataset.
+dataset_note = (
+    "Demo data: the synthetic dataset from tests/fixtures/make_demo_dataset.py (#196). "
+    "Every wallet, market and trade is invented; it is not Polymarket or SonarX data."
+)
+
+
+def demo_dataset_results() -> dict:
+    """Return one precomputed result set per window from the synthetic demo dataset (#196).
+
+    For each window, the trades inside it (block time at or after T minus the
+    window's days; every trade for "all") go through the same pipeline steps
+    as a real run: positions (#108), statuses (#109), realized and unrealized
+    PNL (#110, #111), wallet totals and both rankings (#116, #117), win rate
+    and the other behavior metrics (#118, #119), and position rows (#128).
+    This is the same window rule the ranking spec uses for its 12 month
+    window, applied to each window length; the pages only read the results
+    (dashboard spec NFR-2).
+    """
+    import json  # the dataset's market categories
+    from datetime import timedelta  # window starts
+
+    from app.run_pipeline import demo_dataset_path, load_demo_dataset, spec_config as run_config
+    from services.entry_categories import compute_entry_and_categories
+    from services.leaderboard_results import build_leaderboard_results
+    from services.pnl_ranking import build_wallet_summaries
+    from services.positions import build_positions
+    from services.realized_pnl import compute_realized_pnl
+    from services.resolutions import set_status
+    from services.trading_metrics import compute_trading_metrics
+    from services.unrealized_pnl import compute_unrealized_pnl
+    from services.wallet_behavior import build_wallet_behavior
+    from services.wallet_positions import build_position_rows
+
+    trades, resolutions, as_of, prices = load_demo_dataset()  # the same conversion a SonarX run uses (#179)
+    categories = json.loads(demo_dataset_path.read_text(encoding="utf-8"))["market_categories"]  # made up labels
+    results = {}
+    for window, days in window_days.items():
+        start = as_of - timedelta(days=days) if days is not None else None
+        in_window = [trade for trade in trades if start is None or trade.block_time >= start]
+        positions = build_positions(in_window, as_of=as_of)
+        statuses = set_status(positions, resolutions, as_of)
+        realized = compute_realized_pnl(positions, statuses)
+        unrealized = compute_unrealized_pnl(positions, statuses, prices)
+        wallets = build_wallet_summaries(
+            in_window,
+            realized_pnl={key: r.total for key, r in realized.items()},
+            unrealized_pnl={key: u.total for key, u in unrealized.items()},
+            positions=positions,
+            as_of=as_of,
+        )
+        trading = compute_trading_metrics(positions, statuses, realized, as_of)
+        behavior = build_wallet_behavior(trading, compute_entry_and_categories(positions, realized, unrealized, categories))
+        results[window] = build_leaderboard_results(
+            wallets,
+            run_config,  # the specification's starting thresholds, as the run command uses
+            as_of,
+            window,
+            {wallet: record.win_rate for wallet, record in behavior.items()},
+            build_position_rows(positions, statuses, realized, unrealized, prices),
+            behavior,
+        )
+    return results

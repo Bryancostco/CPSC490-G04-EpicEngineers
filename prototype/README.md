@@ -97,11 +97,20 @@ To stop the development server, press `Ctrl + C` in the terminal running Uvicorn
 
 ```bash
 cd prototype
-python src/app/leaderboard.py      # then open http://127.0.0.1:8000/leaderboard
+python src/app/leaderboard.py          # synthetic demo dataset (#196); open http://127.0.0.1:8000/leaderboard
+python src/app/leaderboard.py --spec   # the ranking spec's five example wallets instead
 ```
 
-The page shows the five demo wallets from the ranking spec's worked example,
-not SonarX data. `?sort=total_pnl` (the default) shows the PNL ranking and
+By default the pages run on the synthetic demo dataset in
+`tests/fixtures/demo_dataset.json` (#196): 152 made up wallets and about
+6,600 trades, with the pipeline run once per window (7d, 30d, 90d, all time)
+when the server starts, so every window has results. Every figure is
+invented, not SonarX data. With the dataset, the ROI ranking is empty for 7,
+30 and 90 days, because no wallet reaches the specification's thresholds
+(10 markets, 30 trades, 1,000 USD) in that time.
+
+With `--spec`, the page shows the five demo wallets from the ranking spec's
+worked example, not SonarX data. `?sort=total_pnl` (the default) shows the PNL ranking and
 `?sort=roi` shows the ROI ranking. `?window=` picks the time window: `7d`,
 `30d`, `90d` or `all` (the default), the windows the approved question list
 settled (#127). The demo has results for all-time only, so the other windows
