@@ -102,7 +102,7 @@ python src/app/leaderboard.py --spec   # the ranking spec's five example wallets
 ```
 
 By default the pages run on the synthetic demo dataset in
-`tests/fixtures/demo_dataset.json` (#196): 152 made up wallets and about
+`tests/fixtures/demo_dataset.json` (#196): 151 made up wallets and about
 6,600 trades, with the pipeline run once per window (7d, 30d, 90d, all time)
 when the server starts, so every window has results. Every figure is
 invented, not SonarX data. With the dataset, the ROI ranking is empty for 7,
