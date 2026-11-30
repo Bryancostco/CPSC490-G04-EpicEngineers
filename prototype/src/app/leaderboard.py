@@ -314,26 +314,31 @@ def create_app(
     return app
 
 
-def main() -> int:
-    """Serve the demo leaderboard on this machine and return a process exit code."""
+def main(argv: list[str] | None = None) -> int:
+    """Serve the dashboard on this machine and return a process exit code.
+
+    By default it runs on the synthetic demo dataset (#196), with all four
+    windows computed. --spec runs on the ranking spec's five worked example
+    wallets instead, as before.
+    """
+    import argparse  # --spec
+
     import uvicorn  # the server that runs the app
 
-    from app.demo_data import (  # demo rows
-        demo_as_of,
-        demo_behavior,
-        demo_note,
-        demo_positions,
-        demo_win_rates,
-        demo_window,
-        spec_config,
-        spec_example_wallets,
-    )
+    parser = argparse.ArgumentParser(description="Serve the dashboard pages on this machine.")
+    parser.add_argument("--spec", action="store_true", help="show the ranking spec's five example wallets instead of the demo dataset")
+    args = parser.parse_args(argv)
 
-    results = build_leaderboard_results(  # once, ahead of any page request
-        spec_example_wallets(), spec_config, demo_as_of, demo_window, demo_win_rates, demo_positions(), demo_behavior()
-    )
-    note = demo_note  # this run shows the demo wallets, so say so on the page
-    app = create_app({demo_window: results}, note)  # the other windows show "not computed yet"
+    from app import demo_data
+
+    if args.spec:  # the five worked example wallets, all-time only
+        results = build_leaderboard_results(  # once, ahead of any page request
+            demo_data.spec_example_wallets(), demo_data.spec_config, demo_data.demo_as_of, demo_data.demo_window,
+            demo_data.demo_win_rates, demo_data.demo_positions(), demo_data.demo_behavior(),
+        )
+        app = create_app({demo_data.demo_window: results}, demo_data.demo_note)
+    else:  # the synthetic demo dataset, every window
+        app = create_app(demo_data.demo_dataset_results(), demo_data.dataset_note)
     uvicorn.run(app, host="127.0.0.1", port=8000)  # local only, no reload
     return 0  # success
 
