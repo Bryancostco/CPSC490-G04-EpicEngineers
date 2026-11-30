@@ -46,6 +46,20 @@ def test_all_time_matches_the_run_command_on_the_same_dataset(results):
     ]
 
 
+def test_every_window_matches_the_run_command_on_that_windows_trades(results):
+    """Dashboard NFR-3 for every window: the stored rankings equal run_pipeline on the same window's trades and T."""
+    trades, resolutions, as_of, prices = load_demo_dataset()
+    for window, days in window_days.items():
+        start = as_of - timedelta(days=days) if days is not None else None
+        in_window = [t for t in trades if start is None or t.block_time >= start]
+        expected = run_pipeline(in_window, resolutions, as_of, prices, spec_config)
+        stored = results[window]
+        assert [(w.wallet, w.rank, w.total_pnl, w.roi) for w in stored.pnl_ranking] == [
+            (w.wallet, w.rank, w.total_pnl, w.roi) for w in expected.pnl_ranking
+        ], window
+        assert [(w.wallet, w.rank) for w in stored.roi_ranking] == [(w.wallet, w.rank) for w in expected.roi_ranking], window
+
+
 def test_all_time_fills_a_top_100_in_both_rankings(results):
     assert len(results["all"].pnl_ranking) == 100
     assert len(results["all"].roi_ranking) == 100
