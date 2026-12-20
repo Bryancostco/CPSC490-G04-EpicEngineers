@@ -114,7 +114,7 @@ The PNL pipeline is written in Python 3.12 and runs on our own machines, not ins
 
 #### Libraries: the Snowflake connector, exact decimals and local settings
 
-The pipeline reads trades and resolutions through `snowflake-connector-python`, the connector Snowflake publishes for Python, pinned to version 5.2.0 in `prototype/requirements.txt` so every member and CI install the same build. Prices, share counts and profit and loss are held in Python's built in `decimal.Decimal` type and never in floating point, because binary floating point cannot represent most cent amounts exactly, and small rounding errors summed over thousands of trades would make our totals disagree with the benchmarks we validate against. `python-dotenv` loads a local, untracked `.env` file so each member can supply Snowflake settings without putting them in the code. [[task:#62]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/62 "Wire prototype v0 infrastructure: project skeleton and Snowflake connection")
+The pipeline reads trades and resolutions through `snowflake-connector-python`, the connector Snowflake publishes for Python, pinned to version 5.2.0 in `prototype/requirements.txt` so every member and CI install the same build. Prices, share counts and profit and loss are held in Python's built in `decimal.Decimal` type and never in floating point, because binary floating point cannot represent most cent amounts exactly [11], [12], and small rounding errors summed over thousands of trades would make our totals disagree with the benchmarks we validate against. `python-dotenv` loads a local, untracked `.env` file so each member can supply Snowflake settings without putting them in the code. [[task:#62]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/62 "Wire prototype v0 infrastructure: project skeleton and Snowflake connection")
 
 #### Configuration and secrets
 
@@ -213,7 +213,7 @@ mean the same thing.
 | Lot | The shares from one buy, with the price per share paid. FIFO consumes lots oldest first. |
 | Cost basis | What the shares still held cost, taken from the lots that remain. |
 | FIFO cost basis | First in, first out: a sale is matched against the oldest lot first, at the price paid for it (FR-6). |
-| Payout per share | What one share of an outcome token is worth once its market resolves, taken from the resolution data. A winning share pays 1.00 and a losing share 0.00 [1]. |
+| Payout per share | What one share of an outcome token is worth once its market resolves, taken from the resolution data. A winning share pays 1.00 and a losing share 0.00 [3]. |
 | Latest price | The price of the most recent trade in an outcome token at or before the as of time. |
 | As of time (T) | The moment the calculation describes. Everything after T is ignored. |
 | Realized PNL | Profit or loss that is locked in, from a sale or from the market resolving. |
@@ -225,6 +225,9 @@ Written in EARS form ("when a trigger happens, the system shall respond") so eac
 one becomes a test almost verbatim. FR-6 and FR-7 apply FIFO, the cost basis
 our mentor set as the default on Oct 20, 2026
 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)).
+FIFO is also the rule U.S. tax guidance applies when the shares sold cannot
+be identified one by one [10], so it is the cost basis most traders and tools
+already know.
 
 | ID | Requirement | Story |
 |---|---|---|
@@ -252,7 +255,7 @@ not.
 FR-8 closes a position when its market resolves, whether or not the wallet
 has redeemed its winning shares yet. Redemption turns shares into cash; it
 does not change what the position earned. Polymarket describes winning
-shares as redeemable for 1.00 each once the outcome is final [1].
+shares as redeemable for 1.00 each once the outcome is final [3].
 
 ***PNL formulas***
 
@@ -320,7 +323,7 @@ ahead, which matches.
 | ID | Requirement | Why it matters here |
 |---|---|---|
 | NFR-1 | Running the calculation twice on the same trades, resolutions and T gives identical results. | #25 asks a teammate to rerun our work and match it, and #28 compares our numbers against outside sources; neither works if results drift. |
-| NFR-2 | Prices, shares and PNL are held as exact decimals, never binary floating point, and are rounded only when displayed. | PNL sums thousands of small differences such as 0.70 − 0.60; floating point error adds up across a 12 month window. |
+| NFR-2 | Prices, shares and PNL are held as exact decimals, never binary floating point, and are rounded only when displayed. | PNL sums thousands of small differences such as 0.70 − 0.60; floating point error adds up across a 12 month window, because most decimal fractions have no exact binary form [11]. Python's `decimal` module does exact decimal arithmetic [12]. |
 | NFR-3 | Every realized or unrealized figure can be traced back to the trades and lots that produced it. | #28 must explain any discrepancy with an outside source, which means showing the trades behind a number. |
 
 **Acceptance criteria (epic level)**
@@ -347,8 +350,21 @@ ahead, which matches.
 
 **Sources**
 
-[1] Polymarket. Polymarket 101. Polymarket Documentation.
+Numbered as in proposal §8 References, so a citation means the same source everywhere.
+
+[3] Polymarket. Polymarket 101. Polymarket Documentation.
 https://docs.polymarket.com/polymarket-101 (accessed Oct. 24, 2026).
+
+[10] Internal Revenue Service. Publication 550, Investment Income and Expenses,
+chapter 4, "Basis of Investment Property" (first in first out rule for shares
+that cannot be identified). https://www.irs.gov/publications/p550 (accessed Dec. 20, 2026).
+
+[11] D. Goldberg. What every computer scientist should know about floating point
+arithmetic. ACM Computing Surveys, vol. 23, no. 1, pp. 5 to 48, Mar. 1991.
+
+[12] Python Software Foundation. decimal: Decimal fixed point and floating point
+arithmetic. Python 3.12 documentation.
+https://docs.python.org/3.12/library/decimal.html (accessed Dec. 20, 2026).
 
 <!-- inline:end docs/specs/pnl-calculation.md -->
 
@@ -432,7 +448,7 @@ keep the same meaning here. The terms below are new.
 | Eligible wallet | A wallet that meets every threshold of the minimum activity rule (FR-6). Only eligible wallets appear in the ROI ranking. |
 | Ranked wallet | A wallet in the top N of the PNL ranking or the ROI ranking. The metrics are computed for every ranked wallet (FR-11). |
 | Winning position | A closed position whose realized PNL is greater than zero. |
-| Entry price | The price per share paid on a buy. Every share is priced between 0.00 and 1.00, and the price reflects the market's belief in the probability of that outcome [1]. |
+| Entry price | The price per share paid on a buy. Every share is priced between 0.00 and 1.00, and the price reflects the market's belief in the probability of that outcome [3]. |
 | Category | The label that groups markets by topic, taken from the market data (Q3 asks where it comes from). |
 | Holding period | The time from a position's first buy to the moment it closes, in days. |
 
@@ -486,8 +502,11 @@ incomplete wallets should be ranked at all.
 
 FR-14 always gives a number between 0 and 1, because every share is priced
 between 0.00 and 1.00 and the price reflects the market's belief in the
-probability of the outcome [1]. Read that way, it is the average probability
-the market gave the outcomes the wallet bought, weighted by shares.
+probability of the outcome [3]. Research on prediction markets supports
+reading prices as probabilities: market forecasts are usually fairly accurate
+[8], although a price identifies traders' average belief only within a range
+rather than exactly [9]. Read that way, it is the average probability the
+market gave the outcomes the wallet bought, weighted by shares.
 
 FR-18 matters because an empty win rate and a 0% win rate say different
 things: the first means no evidence, the second means every closed position
@@ -613,12 +632,20 @@ If M1 had not resolved by T (latest YES price 0.55), A would be open
 | Q4. Should holding period be measured per position (first buy to close, as in FR-16) or per lot under FIFO? A wallet that keeps adding to a position gets a longer period per position than per lot. (ask Erel) | TBD | before #31 tests |
 | Q5. Which wallets are "ranked wallets" for #31? FR-11 uses the top N of either ranking; the alternative is the PNL ranking only. (ask Erel) | TBD | before #31 is implemented |
 | Q6. If SonarX has no trading fees (position spec Q2), total PNL and ROI are before fees. Do we say that on the rankings themselves or only in this document? (ask Sergio) | TBD | before #33 |
-| Q7. Polymarket's documentation says trades use pUSD as collateral [1]. Which collateral token do trades in our 12 month window use, and can its amounts be treated as dollars one for one? This document writes amounts in USD. (ask Sergio) | TBD | before #30 is implemented |
+| Q7. Polymarket's documentation says trades use pUSD as collateral [3]. Which collateral token do trades in our 12 month window use, and can its amounts be treated as dollars one for one? This document writes amounts in USD. (ask Sergio) | TBD | before #30 is implemented |
 
 **Sources**
 
-[1] Polymarket. Polymarket 101. Polymarket Documentation.
+Numbered as in proposal §8 References, so a citation means the same source everywhere.
+
+[3] Polymarket. Polymarket 101. Polymarket Documentation.
 https://docs.polymarket.com/polymarket-101 (accessed Oct. 26, 2026).
+
+[8] J. Wolfers and E. Zitzewitz. Prediction markets. Journal of Economic
+Perspectives, vol. 18, no. 2, pp. 107 to 126, 2004. doi:10.1257/0895330041371321.
+
+[9] C. F. Manski. Interpreting the predictions of prediction markets. Economics
+Letters, vol. 91, no. 3, pp. 425 to 429, Jun. 2006.
 
 <!-- inline:end docs/specs/trader-ranking.md -->
 
@@ -1460,6 +1487,118 @@ rate, the rankings and the other metrics mean what
 
 <!-- inline:end docs/specs/dashboard.md -->
 
+### Testing and results
+
+This part reports what we measured on the prototype at the end of the fall semester: the automated test results, the pipeline and page load times on our demo data, a first comparison of the top 100 wallets with all other wallets, and the method we will use to validate our PNL against Predicts.guru and Polymarket Analytics in the spring. Every number below was produced by running the code in `prototype/` on December 20, 2026, on the synthetic demo dataset described in the planned activities (#196). None of it is SonarX data, and none of it should be read as a finding about Polymarket traders. What it shows is that the pipeline, the rankings and the pages work end to end on data the size of a small real sample, and that the measurements we promised in §2 can be taken the moment SonarX's tables are mapped.
+
+#### How the prototype is tested
+
+Each rule in our three specifications has at least one automated test in `prototype/tests/`, written with pytest. The tests follow three habits.
+
+First, the expected values come from outside the code. The PNL specification contains a worked example for one wallet, W, whose realized and unrealized PNL we computed by hand before any code existed, and the ranking specification extends it with five example wallets and their expected ranks and metrics. These examples are stored as fixtures, and the tests compare the code's output with the hand computed figures to the cent. A test that only compared the code with itself would pass even if the rule were wrong.
+
+Second, each test checks one rule and is named after it, for example `test_fr6_the_sale_takes_all_of_the_oldest_lot_before_the_next`. Removing or changing that rule in the code makes exactly that test fail, so a reviewer can tell from a failing test which requirement broke.
+
+Third, the tests never need SonarX's credentials. Code that talks to Snowflake is isolated in `prototype/src/database/`, and its tests replace the connection with a fake one that records the SQL it was given. The one test that runs a real query against Snowflake is in `tests/integration/` and is skipped unless every `SNOWFLAKE_` variable is set. This is why continuous integration can run the whole suite on every pull request.
+
+The same suite runs in GitHub Actions on Python 3.12 for every pull request, and branch protection blocks a merge while it fails.
+
+#### Test results
+
+Running `python -m pytest -q` from `prototype/` collected 277 tests: 276 passed, 1 was skipped (the live Snowflake smoke test, because no credentials were set), and none failed. The full run took about 5 seconds. Table 1 groups the tests by the part of the system they check.
+
+*Table 1. Automated tests by area, from `python -m pytest -q` on December 20, 2026.*
+
+| Area | Test files | Tests | What the tests check |
+|---|---|---|---|
+| Configuration and Snowflake access | `test_settings.py`, `test_snowflake_client.py` | 10 | missing settings stop the run with a clear message, and the password never appears in output |
+| Extraction and records | `test_extract.py`, `test_records.py` | 32 | the SQL reads only trades and resolutions up to T in chain order, and each row becomes an exact `Decimal` record |
+| Positions and FIFO lots | `test_positions.py` | 9 | one position per wallet, market and outcome token, chain order, one lot per buy, and the incomplete flag |
+| Resolution matching | `test_resolutions.py` | 7 | a position is closed only by a resolution at or before T, with its payouts attached |
+| Realized and unrealized PNL | `test_realized_pnl.py`, `test_unrealized_pnl_totals.py` | 22 | FIFO sale matching, payouts on resolution, marking open lots to the latest price, and wallet totals that match the worked example |
+| Rankings | `test_pnl_ranking.py`, `test_roi_ranking.py`, `test_wallet_ranking_summary.py` | 29 | both rankings, every tie break, each minimum activity threshold and the top N cut |
+| Trading behavior | `test_trading_metrics.py`, `test_entry_categories.py`, `test_wallet_behavior.py` | 44 | win rate, holding period, open position age, average entry price and categories, with empty values instead of zero |
+| Pipeline run | `test_run_pipeline.py` | 11 | every step in order, the printed leaderboards, and storing a run as one SQLite snapshot |
+| Demo dataset | `test_demo_dataset.py`, `test_demo_dataset_pages.py` | 31 | the dataset is the same on every run, fills a top 100, and the pages show exactly what the pipeline computed for each window |
+| Dashboard pages and results API | `test_leaderboard.py`, `test_wallet_lookup.py`, `test_api.py` | 81 | sorting, windows, filters, wallet search, error messages, and that no page recomputes PNL |
+| Live Snowflake smoke test | `tests/integration/test_smoke_query.py` | 1 | one read only query, skipped without credentials |
+| **Total** | 21 files | **277** | 276 passed, 1 skipped, 0 failed |
+
+Two results matter most for the spring. The worked example passes end to end, which means the FIFO rules, the payout rule and the marking rule agree with the hand computed figures in our specification, and the demo dataset tests confirm that the dashboard shows exactly the numbers the pipeline produced for each window. What the suite cannot show yet is that our SQL matches SonarX's real table and column names, because the extraction tests run against a fake connection. That is the first check of the spring, in Objective 1.1.
+
+#### Pipeline run time and page load times
+
+The dashboard specification requires every page to load in under 3 seconds on our demo data (NFR-1, Objective 3.4), and the pages may only read results computed ahead of time (NFR-2). We measured both halves of that design: how long the pipeline takes to compute the results, and how long a page takes once they are stored.
+
+The demo dataset holds 6,637 trades by 151 wallets in 42 markets, of which 32 have resolved by the as of time of November 28, 2026. The measurements were taken on a two core Linux machine with Python 3.13; continuous integration runs Python 3.12. Table 2 shows the pipeline times and Table 3 the page times.
+
+*Table 2. Pipeline run time on the demo dataset (seven runs of the full pipeline, and one precompute of all four windows).*
+
+| Step | Result |
+|---|---|
+| Positions built from the 6,637 trades | 1,912 |
+| Full pipeline run, all time window (positions, statuses, PNL, both rankings), median of 7 runs | 0.076 s |
+| Slowest of the 7 runs | 0.157 s |
+| Precomputing all four windows (7, 30, 90 days and all time), including behavior metrics and position rows | 0.344 s |
+| Wallets eligible for the ROI ranking (10 markets, 30 trades, 1,000 USD spent) | 100 of 151 |
+
+*Table 3. Page load times, measured with `curl` against the running dashboard on the same machine (20 requests per page after one warm up request; times include rendering and the local network round trip).*
+
+| Page | Median | Slowest | Page size |
+|---|---|---|---|
+| Leaderboard, all time, sorted by total PNL | 3.6 ms | 5.3 ms | 34 KB |
+| Leaderboard, all time, sorted by ROI | 4.0 ms | 4.5 ms | 34 KB |
+| Leaderboard, 30 days, sorted by total PNL | 3.5 ms | 4.4 ms | 36 KB |
+| Leaderboard, all time, at least 50 trades | 2.6 ms | 5.1 ms | 14 KB |
+| Wallet lookup, top ranked wallet | 2.1 ms | 3.0 ms | 7 KB |
+
+Every page loads roughly a thousand times faster than the 3 second target. We read three things from these numbers. First, precomputing is the right design: even computing the results from scratch takes about a third of a second on this dataset, but the pages never pay that cost, because they only read the stored results. Second, the time a page takes depends on how many rows it shows, not on how many trades produced them: a leaderboard of 100 rows costs about the same whatever the window, and the filtered leaderboard, with fewer rows, is faster. Third, these numbers do not yet answer the open question in the dashboard specification about what counts as loaded (OQ-6). They measure the server's response, not the time until a browser has drawn the page, and they were taken on the same machine as the server. In CPSC 491, Objective 3.4 repeats the measurement in a browser, over a network, and on the full 12 months of SonarX data, where the pipeline run will be far longer but the pages should stay the same size.
+
+#### The top 100 compared with all other wallets
+
+Objective 2.3 asks how the top 100 traders by total PNL differ from every other wallet, with at least three written observations. We ran that comparison on the demo dataset, using the same code that will run on SonarX's data: the pipeline ranked all 151 wallets by total PNL for the all time window, the top 100 formed one group and the other 51 the second, and each behavior metric from the ranking specification was summarized for both groups. We report medians rather than means, because a few large winners and losers would pull a mean far from a typical wallet. Table 4 shows the result.
+
+*Table 4. Top 100 wallets by total PNL compared with the other 51 wallets, demo dataset, all time window, as of November 28, 2026.*
+
+| Measure | Top 100 | Other 51 wallets |
+|---|---|---|
+| Wallets with total PNL above zero | 79% | 0% |
+| Sum of total PNL | 43,335.06 USD | −32,458.08 USD |
+| Median total PNL | 192.90 USD | −347.75 USD |
+| Median ROI | 8.36% | −18.30% |
+| Median win rate | 60.0% | 33.3% |
+| Median average entry price | 0.529 | 0.462 |
+| Median of each wallet's median holding period | 54.7 days | 48.8 days |
+| Median number of trades | 45 | 44 |
+| Median number of distinct markets | 13 | 13 |
+| Median amount spent | 2,173.57 USD | 2,147.65 USD |
+| Most common primary category | Economics (23 wallets) | Politics (12 wallets) |
+
+Because the dataset is synthetic, its patterns were put there by the program that generated it, `prototype/tests/fixtures/make_demo_dataset.py`. That program gives every wallet a hidden "skill": the chance that it buys the side of a market that later wins. Ordinary wallets get a skill between 35% and 65%, four large winners between 85% and 92%, and four large losers between 8% and 15%. This makes the comparison a useful test of our method: we know the true cause of profit in this dataset, so we can check whether the comparison finds it. Our observations are these.
+
+1. **Win rate separates the two groups, and activity does not.** The top 100 won 60% of their closed positions at the median and the other wallets 33%, while the two groups made almost the same number of trades (45 against 44), in the same number of markets (13), with nearly the same amount of money (about 2,170 USD against 2,150 USD). The only real difference the generator built into these wallets is how often they pick the winning side, and the comparison found that difference and nothing else. That is the result we hoped for: our ranking rewards being right rather than simply trading more or spending more, at least in a dataset where size and skill are independent.
+
+2. **Profit is concentrated in a few wallets.** The ten highest ranked wallets earned 60.6% of the top 100's net PNL, and 21 of the top 100 wallets lost money overall. Both facts come from the size of the dataset: with only 151 wallets, the top 100 is two thirds of everyone, so it must include many ordinary and even losing wallets. On SonarX's data, the top 100 will be a small fraction of all proxy wallets, so we expect the group to be far more uniformly profitable, and we will report the same two numbers there to check.
+
+3. **Winning wallets paid more per share.** The median average entry price of the top 100 was 0.529 against 0.462 for the others. In the generator, a market's price drifts toward 0.97 for the side that will win and toward 0.03 for the side that will lose, so a wallet that tends to buy the eventual winner tends to pay a higher price. On Polymarket, a share's price is read as the market's collective belief in the probability of that outcome [3], a reading prediction market research largely supports [8], with the caveat that a price pins down traders' average belief only within a range [9]. If the same pattern appears in SonarX's data, it would suggest that profitable traders buy outcomes the market already favors rather than long shots. That reading is a question to test in the spring, not a finding.
+
+4. **Holding period and market category do not separate the groups in this dataset.** The top 100 held positions slightly longer (54.7 against 48.8 days at the median), and their most common primary category was Economics rather than Politics, but the generator assigns holding times and categories at random, so these differences are noise of the kind a real comparison must not over read. We will treat any difference of this size in the spring as unexplained until it holds across more than one time window.
+
+Two lessons carry into CPSC 491. Medians and group sizes must always be reported next to each observation, because, as observation 2 shows, the size of the comparison group changes what the top 100 even means. And every observation should be checked in more than one window, because a pattern that appears only in all time data may come from a few early trades.
+
+#### Validating our PNL against Predicts.guru and Polymarket Analytics
+
+Objective 1.4 checks our PNL for at least 25 wallets against two independent tools, Predicts.guru [5] and Polymarket Analytics [4]. It needs SonarX's real trades, so it is scheduled for weeks 5 to 7 of the spring (§6). The method is fixed now, so the result cannot be bent to fit afterwards.
+
+- **Sample.** At least 25 proxy wallets: 10 from the top of our PNL ranking, 10 ordinary wallets chosen at random from those that pass the minimum activity rules, and 5 wallets with something unusual, such as open positions at T, a market that resolved to a payout other than 1.00 or 0.00, or a sale larger than the shares held. The random choice uses a fixed seed that is recorded with the results.
+- **Same window and time.** For each wallet we compute PNL as of a stated time T and record the time at which we read each tool's figures. Where a tool reports PNL over all time and our window is 12 months, we either extend our window for that wallet or compare realized PNL on positions opened and closed inside the window only.
+- **What is compared.** Realized PNL, unrealized PNL and total PNL, each to the cent, plus the number of positions where a tool shows them.
+- **Tolerance.** Our mentor asked us to set the tolerance together after a first pass. Our starting proposal is a difference of at most 1% of the wallet's total amount spent, or 1 USD, whichever is larger, and the final tolerance will be recorded with the date it was agreed.
+- **Explaining differences.** Every wallet outside the tolerance gets a written cause from a fixed list: a different cost basis (our specification uses first in, first out, and a tool may use average cost), a different price for open positions, trades outside the window, fees, events other than buys and sells such as splits, merges and redemptions, or a bug in our code. A difference with no cause from the list is treated as a bug until shown otherwise.
+- **Report.** A table of every wallet with the three PNL figures from each source, the difference, and the cause, and a count of how many wallets agree within the tolerance with each tool.
+
+The worked example tests already guard the arithmetic. This validation guards the assumptions we cannot test on fixtures: that SonarX's trades are complete, that we read the right columns, and that our definitions match the ones SonarX's clients already know from the public leaderboards.
+
 ### Planned activities: the work items
 
 The goals and objectives in §2 are tracked as epics and user stories. Each user story is broken into the features it needs, each feature into tasks, and a task into sub tasks where that helps, all linked as GitHub sub issues so a reader can start at a goal and walk down to the smallest piece of work. A feature does not have to be code: writing a specification, designing a data model or drawing a data flow diagram is a feature or a task, and it closes when a reviewed pull request merges the document it produces. Story points sit on the user story only, so none of the items below carry their own, except the writing tasks at the end of this section that have no objective above them. Each paragraph ends with the issues it describes.
@@ -1480,7 +1619,7 @@ The first half of the Sprint 3 demo slice is the position builder. Bryan Orozco 
 
 Objective 1.3 is the second half of the Sprint 3 slice. Justin Cox implements FIFO sale matching and realized PNL, using the worked example in the specification as tests that fail if any one rule is removed, and then unrealized PNL, wallet totals and the incomplete flag. Bryan Orozco writes the setup, run and test steps in `prototype/README.md` and updates §5 so the proposal says what the prototype does today. [[feature:#89]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/89 "Realized and unrealized PNL in the prototype (FR-6, FR-7, FR-11 to FR-15)") [[task:#110]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/110 "Implement FIFO sale matching and realized PNL (FR-6, FR-7, FR-11) with the worked example as tests") [[task:#111]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/111 "Implement unrealized PNL, wallet totals and the incomplete flag (FR-12 to FR-15) with tests") [[task:#112]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/112 "Write prototype/README.md setup, run and test steps for the PNL slice and update proposal §5")
 
-Objective 1.4 validates the computed PNL in Sprint 4. Bryan Orozco chooses a sample of at least 25 wallets, both highly profitable and ordinary, compares our PNL for each to Predicts.guru and Polymarket Analytics, and writes up every discrepancy with its likely cause. [[feature:#90]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/90 "PNL validation against Predicts.guru and Polymarket Analytics") [[task:#113]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/113 "Choose the 25 wallet validation sample, both highly profitable and ordinary") [[task:#114]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/114 "Compare computed PNL to Predicts.guru and Polymarket Analytics and write up the discrepancies")
+Objective 1.4 validates the computed PNL against Predicts.guru and Polymarket Analytics. It needs SonarX's real trades, so it moved to weeks 5 to 7 of the spring. Bryan Orozco fixed the method this fall, described under Testing and results above: a sample of at least 25 wallets, both highly profitable and ordinary, the same as of time for every source, a starting tolerance, and a fixed list of causes for every discrepancy. [[feature:#90]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/90 "PNL validation against Predicts.guru and Polymarket Analytics") [[task:#113]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/113 "Choose the 25 wallet validation sample, both highly profitable and ordinary") [[task:#114]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/114 "Compare computed PNL to Predicts.guru and Polymarket Analytics and write up the discrepancies")
 
 #### Goal 2: the most profitable traders and what drives them
 
@@ -1488,9 +1627,9 @@ Objective 2.1 rests on the trader ranking and behavior specification, which defi
 
 Kyle Quach implemented the ranking in the prototype in Sprint 4, in `prototype/src/services/pnl_ranking.py`. The PNL ranking orders wallets by total PNL rounded to the cent, and breaks ties by return on investment, then total spent, then the earliest first trade, then wallet address. The ROI ranking first drops every wallet below the minimum activity thresholds on distinct markets, trades and total spent, which keep one lucky bet on a nearly empty wallet from taking the top. It then orders the rest by return on investment rounded to four decimal places, and breaks ties by total PNL, total spent, earliest first trade and address. Both rankings return the top N and keep each wallet's incomplete flag. The thresholds and N are settings, and the run command uses the specification's starting values of 10 markets, 30 trades, 1,000 USD spent and N = 100. [[feature:#92]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/92 "Wallet ranking in the prototype (FR-1 to FR-10)") [[task:#116]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/116 "Implement total PNL, ROI and the PNL ranking with tie breaks (FR-1 to FR-5) with tests") [[task:#117]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/117 "Implement the ROI ranking with minimum activity thresholds (FR-6 to FR-10) with tests")
 
-Justin Cox built the trading behavior metrics for Objective 2.2 in Sprint 4. For each wallet the prototype now reports its win rate, counting only closed positions that are not incomplete, and the mean and median holding period of those positions in days, where a position closes at the sale that emptied it or at the market's resolution if that came first. Open and incomplete positions are counted separately, and each open position is reported with its age instead of a holding period. The prototype also reports the wallet's average entry price over its buys, weighted by shares, and, for each market category it traded, its share of the wallet's spending and its total PNL, with the category it spent the most on marked as primary. A metric with nothing to divide, such as the win rate of a wallet with no closed positions, is left empty rather than shown as zero, because an empty win rate and a 0% win rate mean different things. Twenty-three tests reproduce the specification's worked example for wallet W, and each fails if its requirement is removed. Two inputs are stand-ins until our mentors answer: market categories are fixed test values until we learn which column holds them, and the metrics are computed for every wallet until we know which wallets count as ranked. The pipeline run does not call these metrics yet. Bryan Orozco, who did not write the code, checks the metrics for three wallets by hand against the code's output. [[feature:#93]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/93 "Trading behavior metrics in the prototype (FR-11 to FR-18)") [[task:#118]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/118 "Implement win rate, holding period and open position age (FR-12, FR-13, FR-16 to FR-18) with tests") [[task:#119]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/119 "Implement average entry price and market categories (FR-14, FR-15) with tests") [[task:#120]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/120 "Hand check the metrics for 3 wallets against the code output (reviewer did not write the code)")
+Justin Cox built the trading behavior metrics for Objective 2.2 in Sprint 4. For each wallet the prototype now reports its win rate, counting only closed positions that are not incomplete, and the mean and median holding period of those positions in days, where a position closes at the sale that emptied it or at the market's resolution if that came first. Open and incomplete positions are counted separately, and each open position is reported with its age instead of a holding period. The prototype also reports the wallet's average entry price over its buys, weighted by shares, and, for each market category it traded, its share of the wallet's spending and its total PNL, with the category it spent the most on marked as primary. A metric with nothing to divide, such as the win rate of a wallet with no closed positions, is left empty rather than shown as zero, because an empty win rate and a 0% win rate mean different things. Twenty-three tests reproduce the specification's worked example for wallet W, and each fails if its requirement is removed. Two inputs are stand-ins until our mentors answer: market categories are fixed test values until we learn which column holds them, and the metrics are computed for every wallet until we know which wallets count as ranked. The pipeline command does not print these metrics yet, but the dashboard computes them for every window when it starts. Bryan Orozco, who did not write the code, checks the metrics for three wallets by hand against the code's output. [[feature:#93]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/93 "Trading behavior metrics in the prototype (FR-11 to FR-18)") [[task:#118]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/118 "Implement win rate, holding period and open position age (FR-12, FR-13, FR-16 to FR-18) with tests") [[task:#119]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/119 "Implement average entry price and market categories (FR-14, FR-15) with tests") [[task:#120]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/120 "Hand check the metrics for 3 wallets against the code output (reviewer did not write the code)")
 
-Objective 2.3 compares the top 100 traders with all other wallets in Sprint 4. Justin Cox computes each behavior metric for both groups, and Bryan Orozco writes at least three observations about how profitable and unprofitable traders differ. [[feature:#94]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/94 "Top 100 versus remaining wallets comparison") [[task:#121]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/121 "Compute each behavior metric for the top 100 and for all other wallets") [[task:#122]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/122 "Write at least three observations on profitable versus unprofitable traders")
+Objective 2.3 compares the top 100 traders with all other wallets. We ran the comparison on the demo dataset this fall with the same code that will run on SonarX's data, and Testing and results above reports the result and four observations. Because the dataset is synthetic, those observations test the method rather than describe Polymarket traders; in the spring Justin Cox computes each behavior metric for both groups on SonarX's data, and Bryan Orozco writes the observations again from those numbers. [[feature:#94]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/94 "Top 100 versus remaining wallets comparison") [[task:#121]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/121 "Compute each behavior metric for the top 100 and for all other wallets") [[task:#122]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/122 "Write at least three observations on profitable versus unprofitable traders")
 
 #### Goal 3: the client facing dashboard
 
@@ -1504,9 +1643,9 @@ Objective 3.3 is the wallet lookup page, where a user searches for a wallet and 
 
 Kyle Quach built the results API in Sprint 4 with FastAPI, the same framework as the pages. It serves the PNL and ROI leaderboards at `/rankings/pnl` and `/rankings/roi` and one wallet's summary at `/wallets/{address}`, and answers a wallet it has no results for with not found. It reads only from the SQLite results file, where each pipeline run is written as one snapshot and only the latest published snapshot is served, so no request recomputes PNL. Connecting the two pages to it is the next step; until then they show the demo wallets. [[feature:#100]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/100 "Results API that serves the dashboard pages") [[task:#130]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/130 "Serve leaderboard and wallet results from precomputed tables")
 
-Objective 3.4 keeps every page under 3 seconds on our demo data. Rankings and wallet summaries are computed ahead of time so the pages only read stored results, and Bryan Orozco measures and records every page's load time. [[feature:#101]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/101 "Page load times under 3 seconds on demo data") [[task:#131]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/131 "Precompute rankings and wallet summaries so pages read stored results") [[task:#132]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/132 "Measure every page's load time on the demo data and record the results")
+Objective 3.4 keeps every page under 3 seconds on our demo data. Rankings and wallet summaries are computed ahead of time so the pages only read stored results. We measured every page on the demo dataset on December 20, 2026, and every page answered in under 6 milliseconds; Testing and results above gives the numbers and what they do not yet show. [[feature:#101]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/101 "Page load times under 3 seconds on demo data") [[task:#131]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/131 "Precompute rankings and wallet summaries so pages read stored results") [[task:#132]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/132 "Measure every page's load time on the demo data and record the results")
 
-The demo data those load times are measured on is a synthetic dataset that Justin Cox built because SonarX has not yet given us access to its Snowflake warehouse. It holds 151 made up wallets and about 6,600 trades across 40 markets over the last 12 months, including wallet W from the worked example, enough wallets for a full top 100 on both leaderboards, at least one wallet that fails each activity threshold, open positions and incomplete wallets. It is generated from a fixed seed so it is the same on every run, runs through the pipeline into the SQLite results file, and is not Polymarket data. Its size is our proposed answer to the dashboard specification's open question about demo data size, not a settled one. [[task:#196]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/196 "Build a fake demo dataset of trades and resolutions for the Tuesday dashboard demo")
+The demo data those load times are measured on is a synthetic dataset that Justin Cox built because SonarX's Polymarket tables are not yet mapped to the fields our specifications need. It holds 151 made up wallets and about 6,600 trades across 40 markets over the last 12 months, including wallet W from the worked example, enough wallets for a full top 100 on both leaderboards, at least one wallet that fails each activity threshold, open positions and incomplete wallets. It is generated from a fixed seed so it is the same on every run, runs through the pipeline into the SQLite results file, and is not Polymarket data. Its size is our proposed answer to the dashboard specification's open question about demo data size, not a settled one. [[task:#196]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/196 "Build a fake demo dataset of trades and resolutions for the Tuesday dashboard demo")
 
 Once that dataset was merged, Leila De Belen ran both dashboard pages on it. When the dashboard starts, the pipeline runs once for each of the four windows on the trades inside that window, so the leaderboard shows a full top 100 in every window and every ranked wallet's page shows its positions and trading behavior. A test checks that each window's rankings on the page equal the pipeline command's output for the same trades and as of time, and the five worked example wallets can still be shown on their own. Every wallet and trade the pages show is invented, so they show no SonarX data yet. [[task:#200]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/200 "Run the dashboard pages on the synthetic demo dataset")
 
@@ -1522,7 +1661,7 @@ In Sprint 3, Bryan Orozco brought the repository in line with the course's Sprin
 
 Later in Sprint 3, Bryan Orozco copied the full text of every specification and design document into this section, under the paragraph that indexes it, so the proposal can be read on its own; the documents in `docs/` remain the versions the team edits. Each summary now lives in its own document so every figure appears once, and CI checks that the copies match their sources. He is also writing the Sprint 3 review. [[task:#141]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/141 "Bring the full text of every spec and design document into proposal §4") [[task:#142]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/142 "Write the Sprint 3 review (docs/sprint-reviews/sprint-3.md)") [[task:#147]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/147 "Fix duplicate figures in proposal §4 and check the document copies in CI")
 
-Bryan Orozco also drafted §5, §6 and §7 for the team to edit before report draft #2: the outcomes and what prototype v0 shows, the spring timeline for CPSC 491, and the AI usage disclosure. He updated the team's AI rules for the course's change on AI assisted proposal writing, and corrected who built each part of the Sprint 3 prototype in this section. At the end of Sprint 3 he releases the sprint's work to our main branch as version 0.4. He is also getting SonarX console access and Snowflake credentials for the whole team, and Justin Cox removes the blank review row placeholder from the data model design. [[task:#149]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/149 "Draft proposal §5 Project Outcomes, §6 Project Timeline and §7 AI Usage") [[task:#152]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/152 "Update our AI rules for the course change and fix stale facts in proposal §4") [[task:#154]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/154 "Release 0.4: merge develop into main for the Sprint 3 review and tag v0.4") [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153 "Get SonarX console access and Snowflake credentials for all four members") [[task:#155]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/155 "Remove the blank review row placeholder in docs/design/data-model.md")
+Bryan Orozco also drafted §5, §6 and §7 for the team to edit before report draft #2: the outcomes and what prototype v0 shows, the spring timeline for CPSC 491, and the AI usage disclosure. He updated the team's AI rules for the course's change on AI assisted proposal writing, and corrected who built each part of the Sprint 3 prototype in this section. At the end of Sprint 3 he releases the sprint's work to our main branch as version 0.4. He also got SonarX console access for the whole team, confirmed on November 28, 2026, and Justin Cox removes the blank review row placeholder from the data model design. [[task:#149]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/149 "Draft proposal §5 Project Outcomes, §6 Project Timeline and §7 AI Usage") [[task:#152]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/152 "Update our AI rules for the course change and fix stale facts in proposal §4") [[task:#154]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/154 "Release 0.4: merge develop into main for the Sprint 3 review and tag v0.4") [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153 "Get SonarX console access and Snowflake credentials for all four members") [[task:#155]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/155 "Remove the blank review row placeholder in docs/design/data-model.md")
 
 In Sprint 4, Bryan Orozco acted on the course's November 27 readiness check. He merged main back into develop, because the architecture revision had been merged into main directly and later pull requests were carrying it a second time. He replaced the Word converter with the course's November 18 version, which scales every picture to fit the page, and exported our issue titles so the issue tables in the appendix carry them. He is also expanding the environment and resources part of this section into one subsection per tool, and rewriting the abstract, related work and problem statements as full prose. Justin Cox gets Kyle Quach's extract and ranking pull requests ready to merge: their tests renamed so continuous integration runs them, the two ranking modules reconciled, and the branches brought up to date. Bryan Orozco also added the step that turns the rows the extract returns into the trade and resolution records the PNL code uses, so the pipeline can run on SonarX data once credentials arrive. He then added one command that runs every step in order and prints both leaderboards, which is what the demo runs. For the Preview Paper he also brought §5's description of the prototype up to date and fixed the header the Word converter reads for the cover page. [[task:#164]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/164 "Sync main back into develop so #157's architecture revision is on develop") [[task:#165]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/165 "Update the Word converter to the Nov 18 course version and export issues.json") [[task:#166]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/166 "Expand proposal §4 Environment and resources into a subsection per tool with reasons") [[task:#167]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/167 "Rewrite proposal §0 Abstract, §1.1 Related Work and §1.2 Problem Statements as full prose") [[task:#172]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/172 "Get the extract and ranking PRs (#158, #161, #162) [[task:#179]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/179 "Convert extracted trade and resolution rows into Trade and Resolution records") [[task:#181]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/181 "Add a command that runs the pipeline end to end and prints both leaderboards") ready to merge") [[task:#201]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/201 "Update proposal §5 prototype paragraph and header block for the Preview")
 
@@ -1616,3 +1755,13 @@ We verified AI assisted work in four ways. Every change landed through a pull re
 [6] Polycopy. Polycopy: The Home for Copy Trading on Polymarket. https://polycopy.app/ (accessed Oct. 24, 2026).
 
 [7] PolyTrack. PolyTrack: #1 Polymarket Whale Tracker and Copy Trading Platform. https://polytrackhq.app/ (accessed Oct. 24, 2026).
+
+[8] J. Wolfers and E. Zitzewitz. Prediction markets. Journal of Economic Perspectives, vol. 18, no. 2, pp. 107 to 126, 2004. doi:10.1257/0895330041371321.
+
+[9] C. F. Manski. Interpreting the predictions of prediction markets. Economics Letters, vol. 91, no. 3, pp. 425 to 429, Jun. 2006.
+
+[10] Internal Revenue Service. Publication 550, Investment Income and Expenses, chapter 4, Basis of Investment Property. https://www.irs.gov/publications/p550 (accessed Dec. 20, 2026).
+
+[11] D. Goldberg. What every computer scientist should know about floating point arithmetic. ACM Computing Surveys, vol. 23, no. 1, pp. 5 to 48, Mar. 1991.
+
+[12] Python Software Foundation. decimal: Decimal fixed point and floating point arithmetic. Python 3.12 documentation. https://docs.python.org/3.12/library/decimal.html (accessed Dec. 20, 2026).

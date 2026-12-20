@@ -59,7 +59,7 @@ mean the same thing.
 | Lot | The shares from one buy, with the price per share paid. FIFO consumes lots oldest first. |
 | Cost basis | What the shares still held cost, taken from the lots that remain. |
 | FIFO cost basis | First in, first out: a sale is matched against the oldest lot first, at the price paid for it (FR-6). |
-| Payout per share | What one share of an outcome token is worth once its market resolves, taken from the resolution data. A winning share pays 1.00 and a losing share 0.00 [1]. |
+| Payout per share | What one share of an outcome token is worth once its market resolves, taken from the resolution data. A winning share pays 1.00 and a losing share 0.00 [3]. |
 | Latest price | The price of the most recent trade in an outcome token at or before the as of time. |
 | As of time (T) | The moment the calculation describes. Everything after T is ignored. |
 | Realized PNL | Profit or loss that is locked in, from a sale or from the market resolving. |
@@ -71,6 +71,9 @@ Written in EARS form ("when a trigger happens, the system shall respond") so eac
 one becomes a test almost verbatim. FR-6 and FR-7 apply FIFO, the cost basis
 our mentor set as the default on Oct 20, 2026
 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)).
+FIFO is also the rule U.S. tax guidance applies when the shares sold cannot
+be identified one by one [10], so it is the cost basis most traders and tools
+already know.
 
 | ID | Requirement | Story |
 |---|---|---|
@@ -98,7 +101,7 @@ not.
 FR-8 closes a position when its market resolves, whether or not the wallet
 has redeemed its winning shares yet. Redemption turns shares into cash; it
 does not change what the position earned. Polymarket describes winning
-shares as redeemable for 1.00 each once the outcome is final [1].
+shares as redeemable for 1.00 each once the outcome is final [3].
 
 ### PNL formulas
 
@@ -166,7 +169,7 @@ ahead, which matches.
 | ID | Requirement | Why it matters here |
 |---|---|---|
 | NFR-1 | Running the calculation twice on the same trades, resolutions and T gives identical results. | #25 asks a teammate to rerun our work and match it, and #28 compares our numbers against outside sources; neither works if results drift. |
-| NFR-2 | Prices, shares and PNL are held as exact decimals, never binary floating point, and are rounded only when displayed. | PNL sums thousands of small differences such as 0.70 − 0.60; floating point error adds up across a 12 month window. |
+| NFR-2 | Prices, shares and PNL are held as exact decimals, never binary floating point, and are rounded only when displayed. | PNL sums thousands of small differences such as 0.70 − 0.60; floating point error adds up across a 12 month window, because most decimal fractions have no exact binary form [11]. Python's `decimal` module does exact decimal arithmetic [12]. |
 | NFR-3 | Every realized or unrealized figure can be traced back to the trades and lots that produced it. | #28 must explain any discrepancy with an outside source, which means showing the trades behind a number. |
 
 ## Acceptance criteria (epic level)
@@ -193,5 +196,18 @@ ahead, which matches.
 
 ## Sources
 
-[1] Polymarket. Polymarket 101. Polymarket Documentation.
+Numbered as in proposal §8 References, so a citation means the same source everywhere.
+
+[3] Polymarket. Polymarket 101. Polymarket Documentation.
 https://docs.polymarket.com/polymarket-101 (accessed Oct. 24, 2026).
+
+[10] Internal Revenue Service. Publication 550, Investment Income and Expenses,
+chapter 4, "Basis of Investment Property" (first in first out rule for shares
+that cannot be identified). https://www.irs.gov/publications/p550 (accessed Dec. 20, 2026).
+
+[11] D. Goldberg. What every computer scientist should know about floating point
+arithmetic. ACM Computing Surveys, vol. 23, no. 1, pp. 5 to 48, Mar. 1991.
+
+[12] Python Software Foundation. decimal: Decimal fixed point and floating point
+arithmetic. Python 3.12 documentation.
+https://docs.python.org/3.12/library/decimal.html (accessed Dec. 20, 2026).
