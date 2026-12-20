@@ -6,20 +6,14 @@
 
 ## 1. System context
 
-Who and what is outside our boundary, and what crosses it. SonarX owns the
-Snowflake database, and our system only reads from it. SonarX's clients never
-touch the pipeline or the results file: they see only the dashboard.
+What/who is outside of our system and what enters our system. Our system only reads from Snowflake which is owned by SonarX. SonarX clients do not interact with the system or the results file. Instead they will only interact with a dashboard.
 
 ![System context: SonarX's Snowflake database, outside our system, sends trades and resolutions to our PNL pipeline. The pipeline writes rankings and wallet summaries to a SQLite results file, the dashboard reads the precomputed results from that file, and SonarX clients view the leaderboard and wallet pages.](diagrams/architecture-context.png)
 *Figure 1. System context. The database is external, and clients interact only with the dashboard. Source: [`diagrams/architecture-context.mmd`](diagrams/architecture-context.mmd).*
 
 ## 2. High level architecture
 
-The pipeline runs as a batch job as of a chosen time T. Each step takes the
-previous step's output, so every step can be tested on its own with fixtures.
-A run ends by publishing one snapshot to the SQLite results file, and both the
-results API and the dashboard pages only read that file (dashboard spec
-NFR-2), so a page never recomputes PNL while a client waits.
+Our system currently runs as a batch job at a specific time T. Since each step uses the output from the previous step, each step can be individually tested using fixtures. At the end of a run, one snapshot is published to our results SQLite file. Both the dashboard and the results API use only this file (NFR-2 for the dashboard). While a client is waiting no PNL is recalculated on the pages.
 
 ![High level architecture, top to bottom: SonarX Snowflake feeds the extract step, then building positions and FIFO lots, matching resolutions, realized and unrealized PNL, and ranking wallets with their metrics. The run publishes one snapshot to the SQLite results file, which the results API and the dashboard pages read.](diagrams/architecture.png)
 *Figure 2. High level architecture. Every arrow is built in the prototype. Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd).*
@@ -40,13 +34,7 @@ NFR-2), so a page never recomputes PNL while a client waits.
 
 ## 4. Data model and data flow
 
-The tables the pipeline reads and writes are designed in
-[`data-model.md`](data-model.md), and the processes and data stores between
-SonarX's data and the dashboard are drawn in [`data-flow.md`](data-flow.md).
-This document does not repeat those diagrams. The components above map onto
-the level 1 data flow as follows: Pull trades is process 1.0, Build positions
-is 2.0, Match resolutions is 3.0, Compute PNL is 4.0, Rank wallets and
-Behavior metrics are 5.0, and the results API and the dashboard are 6.0.
+The tables read from and written by our system are detailed in our [`data-model.md`](data-model.md). The data stores and processes between SonarX’s data and the dashboard are illustrated in our [`data-flow.md`](data-flow.md). These are not repeated in this document. The components mentioned above correspond to the level 1 data flow as such: 1.0 corresponds to Pull trades, 2.0 corresponds to Build positions, 3.0 corresponds to Match resolutions, 4.0 corresponds to Compute PNL, 5.0 corresponds to Rank wallets and Behavior metrics, and 6.0 corresponds to the dashboard and results API.
 
 ## 5. Key decisions
 
@@ -61,9 +49,4 @@ Behavior metrics are 5.0, and the results API and the dashboard are 6.0.
 
 ## 6. What is NOT designed yet
 
-Mapping proxy wallets to their owners' wallets and real time data are SonarX's
-second phase, so they have no boxes in Figure 2 on purpose. The source of the
-latest price for open positions is still an open question (Q3 in #107), so a
-live run takes the prices on the command line. Hosting the dashboard for
-SonarX's clients, and refreshing the results on a schedule, are left for
-CPSC 491.
+SonarX’s second component (mapping proxy wallets to their owner wallets and real time data) intentionally does not have any boxes on Figure 2. The source of the real time price for open positions is still unknown (Q3 in #107). For a live system, these prices would be inputted via the command line. Having the dashboard for SonarX’s use and periodically updating the results are to be completed by CPSC 491.

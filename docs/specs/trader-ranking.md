@@ -128,10 +128,7 @@ incomplete wallets should be ranked at all.
 
 FR-14 always gives a number between 0 and 1, because every share is priced
 between 0.00 and 1.00 and the price reflects the market's belief in the
-probability of the outcome [3]. Research on prediction markets supports
-reading prices as probabilities: market forecasts are usually fairly accurate
-[8], although a price identifies traders' average belief only within a range
-rather than exactly [9]. Read that way, it is the average probability the
+probability of the outcome [3]. Studies conducted on prediction markets indicate that interpreting the price as a probability is appropriate because the predictions in these markets tend to be quite accurate [8]. A price will represent the median of users’ beliefs only in a range, and not absolutely [9]. Read that way, it is the average probability the
 market gave the outcomes the wallet bought, weighted by shares.
 
 FR-18 matters because an empty win rate and a 0% win rate say different

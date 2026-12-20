@@ -4,9 +4,9 @@ Epic: #24, #29, #33 · Stories: #25, #26 · Task: #61
 
 ## 1. Purpose
 
-The `prototype/` directory holds the first working implementation of our PNL tool. It gave us a small, testable environment in which we validated the chosen stack, connected to Snowflake, and demonstrated the core workflow end to end before the full build in CPSC 491.
+Our first working PNL system is found in the `prototype/` folder. This allowed us to create a small system that we could test. We were able to confirm our stack, connect to Snowflake, and show the overall process from start to finish prior to the full implementation in CPSC 491.
 
-**Stack (decided).** The stack decision in [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52) was made on November 5, 2026: the pipeline is Python 3.12 running outside Snowflake, reading with `snowflake-connector-python`. Results storage was decided on November 28, 2026 (SQLite, #177), and the dashboard framework on November 29, 2026 (FastAPI with Jinja templates). This document was first written while #52 was open; it now records the layout and build order we actually followed.
+**Stack (decided).** The selection of our stack was completed November 5, 2026 in [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52). The pipeline uses Python 3.12 outside of Snowflake using the snowflake-connector-python to read from Snowflake. The storage for the results was selected on November 28, 2026 (SQLite, #177) and the stack for the dashboard on November 29, 2026 (FastAPI and using Jinja templates). This document originally was created while Issue #52 was open. Currently this document details the implementation and order used in our system.
 
 ## 2. Directory Structure
 
@@ -43,7 +43,7 @@ prototype/
 - **`tests/integration/`**: the live smoke query, run only when every `SNOWFLAKE_` variable is set.
 - **`tests/fixtures/`**: synthetic data only: the hand computed worked example from the PNL specification and the demo dataset.
 
-We kept the layers thin on purpose. A new layer was added only when a requirement needed it: the SQLite repository arrived with #177 and the templates with the dashboard pages.
+We chose to keep a small number of layers because as we implemented new components we only added a layer when necessary. The SQLite storage came with #177 and the use of templates came with the implementation of the dashboard pages.
 
 ## 3. Configuration and Secret Management
 
@@ -184,13 +184,13 @@ We built the prototype incrementally and validated each stage before moving on.
 
 ## 7. Open Dependencies and Completion Criteria
 
-The stack no longer blocks anything. What remains open depends on SonarX's data rather than on our choices:
+Our stack is no longer a limiting factor. What is still open relates to SonarX’s data and not our implementations:
 
 - Which SonarX tables and columns hold each field our specifications need (`docs/specs/data-sources.md`, #25).
 - Where the latest price of an open position comes from (Q3 in #107).
 - Hosting and a refresh schedule for the dashboard, if SonarX wants it deployed.
 
-The prototype was ready for demonstration once the workflow ran end to end, the tests passed and another member could follow the setup without undocumented steps. All three were true on the demo dataset by November 29, 2026.
+Our prototype could be presented when the overall process was completed from start to finish, the tests were complete and a teammate could replicate the setup without any steps lacking documentation. By November 29, 2026 these were all true using the demo data.
 
 ## 8. Implementation Diagram
 

@@ -71,9 +71,7 @@ Written in EARS form ("when a trigger happens, the system shall respond") so eac
 one becomes a test almost verbatim. FR-6 and FR-7 apply FIFO, the cost basis
 our mentor set as the default on Oct 20, 2026
 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)).
-FIFO is also the rule U.S. tax guidance applies when the shares sold cannot
-be identified one by one [10], so it is the cost basis most traders and tools
-already know.
+FIFO is also the accepted method used by U.S. tax rules for when the specific shares sold cannot be determined individually [10]. This is also the cost method most people and systems are already familiar with.
 
 | ID | Requirement | Story |
 |---|---|---|
