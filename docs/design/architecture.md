@@ -49,4 +49,4 @@ The tables read from and written by our system are detailed in our [`data-model.
 
 ## 6. What is NOT designed yet
 
-SonarX’s second component (mapping proxy wallets to their owner wallets and real time data) intentionally does not have any boxes on Figure 2. The source of the real time price for open positions is still unknown (Q3 in #107). For a live system, these prices would be inputted via the command line. Having the dashboard for SonarX’s use and periodically updating the results are to be completed by CPSC 491.
+SonarX’s second component (mapping proxy wallets to their owner wallets and real time data) intentionally does not have any boxes on Figure 2. The source of the latest price for open positions is still unknown (Q3 in #107). For a live system, these prices would be inputted via the command line. Hosting the dashboard for SonarX’s use and periodically updating the results are to be completed by CPSC 491.
