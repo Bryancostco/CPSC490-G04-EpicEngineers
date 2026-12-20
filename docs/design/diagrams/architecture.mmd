@@ -1,47 +1,23 @@
-flowchart LR
-  DB[("SonarX-owned Snowflake database")] -->|Source data| Analysis["Pull trades"]
-  Analysis --> Positions["Build positions"]
-  Positions --> PnL["Compute PnL"]
-  PnL --> Ranking["Rank wallets"]
-  Ranking -->|Produces| Results["Data results"]
-  Results -.->|Stored in| Storage[("Results storage<br>Pending #52")]
-  Storage -.->|Visualized in| Dashboard["Dashboard"]
+flowchart TB
+  DB[("SonarX Snowflake<br>Polymarket trades and resolutions")] -->|SQL reads| Extract["Extract<br>database/extract.py"]
+  Extract --> Positions["Build positions and FIFO lots<br>services/positions.py"]
+  Positions --> Status["Match resolutions<br>services/resolutions.py"]
+  Status --> PnL["Realized and unrealized PNL<br>services/realized_pnl.py<br>services/unrealized_pnl.py"]
+  PnL --> Ranking["Rank wallets and metrics<br>services/pnl_ranking.py<br>services/wallet_behavior.py"]
+  Ranking -->|One snapshot per run| Storage[("SQLite results file<br>results.db")]
+  Storage -->|Read only| API["Results API<br>FastAPI JSON routes"]
+  Storage -->|Read only| Pages["Dashboard pages<br>FastAPI and Jinja"]
 
   DB:::data
-  Results:::data
   Storage:::data
-  Analysis:::processing
+  Extract:::processing
   Positions:::processing
+  Status:::processing
   PnL:::processing
   Ranking:::processing
-  Dashboard:::presentation
+  API:::presentation
+  Pages:::presentation
 
   classDef data fill:#eef2ff,stroke:#818cf8
   classDef processing fill:#f5f3ff,stroke:#a78bfa
   classDef presentation fill:#f0fdfa,stroke:#2dd4bf
-
-*Figure 1 — High-level architecture. Solid lines are built; dashed lines depend on results storage (#52).*
-
-
-flowchart LR
-  SonarxDB[("SonarX-owned Snowflake database<br>External to our system")]
-  User(["SonarX clients"])
-  subgraph ours["Our system"]
-    System["Analytics system<br>Analysis, results storage"]
-    Dashboard["Dashboard<br>Displays information"]
-  end
-
-  SonarxDB -->|Trades pulled by our system| System
-  System -->|Results pushed to dashboard| Dashboard
-  User -->|Views dashboard| Dashboard
-
-  SonarxDB:::data
-  System:::processing
-  Dashboard:::presentation
-  User:::actor
-
-  classDef data fill:#eef2ff,stroke:#818cf8
-  classDef processing fill:#f5f3ff,stroke:#a78bfa
-  classDef presentation fill:#f0fdfa,stroke:#2dd4bf
-  classDef actor fill:#fff7ed,stroke:#fb923c
-```

@@ -7,7 +7,7 @@ sequenceDiagram
   participant PT as Pull trades
   participant BP as Build positions
   participant CP as Compute PnL
-  participant RS as Results storage<br/>pending #35;52
+  participant RS as SQLite results file<br/>(#177)
 
   Note over PT: Run starts for as of time T.<br/>What starts a run is not designed yet.
   PT->>DB: 1. query trades<br/>(12 month window ending at T)

@@ -1,68 +1,59 @@
-Epic: #24, #29, #33 · Stories: Implemtation Plan + Mermaid Diagram
+Epic: #24, #29, #33 · Stories: #25, #26 · Task: #61
 
 # Prototype Structure, Setup, and Implementation Plan
 
 ## 1. Purpose
 
-The `prototype/` directory will contain the initial working implementation of EpicEngineers. It will provide a small, testable environment for validating the selected application stack, connecting to Snowflake, and demonstrating the core workflow before expanding into a complete application.
+The `prototype/` directory holds the first working implementation of our PNL tool. It gave us a small, testable environment in which we validated the chosen stack, connected to Snowflake, and demonstrated the core workflow end to end before the full build in CPSC 491.
 
-**Dependency:** Implementation is blocked on the technology stack decision in [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52). The folder structure below is a proposed baseline. Framework-specific dependencies, commands, and configuration must be finalized after that decision.
+**Stack (decided).** The stack decision in [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52) was made on November 5, 2026: the pipeline is Python 3.12 running outside Snowflake, reading with `snowflake-connector-python`. Results storage was decided on November 28, 2026 (SQLite, #177), and the dashboard framework on November 29, 2026 (FastAPI with Jinja templates). This document was first written while #52 was open; it now records the layout and build order we actually followed.
 
-## 2. Proposed Directory Structure
+## 2. Directory Structure
 
 ```text
 prototype/
-├── README.md
-├── .env.example
-├── .gitignore
-├── config/
-│   └── README.md
+├── README.md              how to install, run, test and troubleshoot
+├── .env.example           the Snowflake variable names, no values
+├── requirements.txt       pinned dependencies
+├── pytest.ini             puts src/ on the import path for tests
 ├── src/
-│   ├── app/
-│   │   └── README.md
-│   ├── services/
-│   │   └── README.md
-│   ├── database/
-│   │   └── README.md
-│   └── config/
-│       └── README.md
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── fixtures/
-
+│   ├── config/            settings.py: reads and validates the SNOWFLAKE_ variables
+│   ├── database/          snowflake_client.py, extract.py, records.py (reading SonarX)
+│   │                      sqlite_client.py, rankings_repository.py, summaries_repository.py (results file)
+│   ├── services/          positions, resolutions, realized and unrealized PNL,
+│   │                      rankings, trading metrics, entry price and categories
+│   └── app/               run_pipeline.py, smoke_query.py, leaderboard.py, main.py,
+│       ├── routes/        results API endpoints for rankings and wallets
+│       └── templates/     leaderboard.html and wallet.html
+└── tests/
+    ├── unit/              run anywhere, no credentials
+    ├── integration/       live Snowflake smoke test, skipped without credentials
+    └── fixtures/          the PNL worked example and the synthetic demo dataset
 ```
-
-The exact filenames and source directories may change based on the decision in Issue #52.
 
 ### Directory responsibilities
 
-- **`README.md`** — Documents prerequisites, environment setup, running the prototype, troubleshooting, and the implementation sequence.
-- **`.env.example`** — Lists required environment variable names and safe placeholder values. It must never contain actual credentials.
-- **`.gitignore`** — Prevents local environment files, secrets, virtual environments, dependency artifacts, caches, and generated files from being committed.
-- **`config/`** — Holds non-secret configuration documentation and configuration examples.
-- **`src/app/`** — Contains application entry points and the primary application workflow.
-- **`src/services/`** — Contains reusable business logic and operations independent of the user interface.
-- **`src/database/`** — Contains Snowflake connection handling and data-access logic, including queries or repository functions.
-- **`src/config/`** — Loads and validates environment variables and exposes application configuration.
-- **`tests/unit/`** — Tests individual functions and modules without requiring a live Snowflake connection.
-- **`tests/integration/`** — Tests interactions between components and, when credentials and access are available, Snowflake connectivity and queries.
-- **`tests/fixtures/`** — Contains synthetic test data and other non-sensitive test fixtures.
-- **`docs/architecture.md`** — Records architectural decisions, component responsibilities, data flow, and known limitations.
+- **`README.md`**: documents prerequisites, environment setup, running the pipeline and the dashboard, testing and troubleshooting.
+- **`.env.example`**: lists the required environment variable names with empty values. It never contains real credentials.
+- **`src/config/`**: loads and validates environment variables and stops with exit code 2, naming the missing variables, when one is absent.
+- **`src/database/`**: the only code that talks to Snowflake, plus the code that writes and reads the SQLite results file.
+- **`src/services/`**: the business rules from our specifications, with no Snowflake imports, so every rule is tested on fixtures.
+- **`src/app/`**: command line and web entry points: the pipeline run, the smoke query, the dashboard pages and the results API.
+- **`tests/unit/`**: tests individual functions and pages without a live Snowflake connection.
+- **`tests/integration/`**: the live smoke query, run only when every `SNOWFLAKE_` variable is set.
+- **`tests/fixtures/`**: synthetic data only: the hand computed worked example from the PNL specification and the demo dataset.
 
-Do not create unnecessary abstraction layers before the stack and initial requirements are confirmed. Keep the first working version small.
+We kept the layers thin on purpose. A new layer was added only when a requirement needed it: the SQLite repository arrived with #177 and the templates with the dashboard pages.
 
 ## 3. Configuration and Secret Management
 
 ### Security requirement
 
-**Snowflake passwords must always be supplied through environment variables. Never hardcode passwords, commit them to the repository, or include them in logs, screenshots, error messages, or documentation.**
+**Snowflake passwords are always supplied through environment variables. They are never hardcoded, committed to the repository, or included in logs, screenshots, error messages or documentation.**
 
-The prototype must fail safely when required configuration is missing instead of silently using credentials embedded in source code.
+The prototype fails safely when required configuration is missing instead of falling back to credentials in source code, and the unit tests in `tests/unit/test_settings.py` check that the password is never printed.
 
 ### Environment variables
-
-The following names are proposed; confirm the required connection parameters against the selected Snowflake connector.
 
 | Variable | Purpose |
 |---|---|
@@ -70,36 +61,35 @@ The following names are proposed; confirm the required connection parameters aga
 | `SNOWFLAKE_USER` | Snowflake username |
 | `SNOWFLAKE_PASSWORD` | Snowflake password |
 | `SNOWFLAKE_WAREHOUSE` | Warehouse used for queries |
-| `SNOWFLAKE_DATABASE` | Target database |
-| `SNOWFLAKE_SCHEMA` | Target schema |
+| `SNOWFLAKE_DATABASE` | Database that holds SonarX's Polymarket tables |
+| `SNOWFLAKE_SCHEMA` | Schema that holds those tables |
 | `SNOWFLAKE_ROLE` | Role used by the connection, if required |
 
 ### Local setup
 
-1. Install the runtime and dependency manager required by the selected stack.
-2. Copy `.env.example` to a local `.env` file, if the chosen framework supports this workflow.
-3. Enter the required configuration values locally. Obtain credentials through the team's approved secret-sharing process.
-4. Verify that `.env` is ignored by Git before entering any secrets.
-5. Install the project's dependencies using the commands documented for the selected stack.
-6. Run configuration validation and unit tests before attempting a database connection.
+1. Install Python 3.12.
+2. From `prototype/`, create a virtual environment and run `pip install -r requirements.txt`.
+3. Copy `.env.example` to `.env` and fill in the values SonarX shares through the Slack channel.
+4. Confirm that `git status` does not list `.env` before going further.
+5. Run `python -m pytest -q`, then `python src/app/smoke_query.py` to check the live connection.
 
-The `.env.example` file should contain only placeholder values, for example:
+`.env.example` contains only names:
 
 ```dotenv
-SNOWFLAKE_ACCOUNT=your_account_identifier
-SNOWFLAKE_USER=your_username
+SNOWFLAKE_ACCOUNT=
+SNOWFLAKE_USER=
 SNOWFLAKE_PASSWORD=
-SNOWFLAKE_WAREHOUSE=your_warehouse
-SNOWFLAKE_DATABASE=your_database
-SNOWFLAKE_SCHEMA=your_schema
-SNOWFLAKE_ROLE=your_role
+SNOWFLAKE_WAREHOUSE=
+SNOWFLAKE_DATABASE=
+SNOWFLAKE_SCHEMA=
+SNOWFLAKE_ROLE=
 ```
 
-The real `.env` file must remain local and untracked. If the selected deployment environment provides a secret manager or injects environment variables directly, use that mechanism instead of requiring a `.env` file.
+The real `.env` file stays local and untracked. If the dashboard is hosted in CPSC 491, the host's secret manager will inject the same variables instead.
 
-### Required Git protections
+### Git protections
 
-The `.gitignore` file should include at least:
+The repository's `.gitignore` covers at least:
 
 ```gitignore
 # Secrets and local configuration
@@ -112,144 +102,124 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-node_modules/
-dist/
-build/
-coverage/
 .pytest_cache/
+results.db
 ```
 
-Adjust these patterns for the selected stack and any existing repository conventions. Before committing, inspect staged changes and verify that no credentials or sensitive configuration files are included.
+The repository harness also scans every pull request for committed secrets.
 
 ## 4. How to Run the Prototype
 
-The exact commands are intentionally deferred until Issue #52 establishes the stack.
+The verified commands live in `prototype/README.md`. In short, from `prototype/`:
 
-Once the decision is finalized, the `prototype/README.md` must provide a verified sequence covering:
+| Step | Command | What it shows |
+|---|---|---|
+| Install | `pip install -r requirements.txt` | pinned dependencies |
+| Test | `python -m pytest -q` | every specification rule checked on fixtures |
+| Worked example | `python src/app/run_pipeline.py` | the PNL specification's hand computed example, end to end |
+| Demo dataset | `python src/app/run_pipeline.py --demo --store` | the pipeline on 151 synthetic wallets, stored in `results.db` |
+| Dashboard | `python src/app/leaderboard.py` | leaderboard and wallet pages at http://127.0.0.1:8000/leaderboard |
+| Results API | `python -m uvicorn main:app --app-dir src` | JSON endpoints, documented at `/docs` |
+| Live check | `python src/app/smoke_query.py` | one read only query against Snowflake, with credentials |
 
-1. **Prerequisites:** Supported runtime version, dependency manager, and any required external accounts or permissions.
-2. **Installation:** Exact commands to install dependencies from the prototype directory.
-3. **Configuration:** How to supply environment variables and validate required settings.
-4. **Local execution:** The exact command to launch the application and the local URL or CLI invocation, as applicable.
-5. **Testing:** Commands for unit tests and integration tests, with clear instructions for tests requiring Snowflake access.
-6. **Troubleshooting:** Common setup failures, missing environment variables, authentication errors, and connectivity or permission issues.
-
-The first run should support a local smoke test without requiring live Snowflake credentials wherever practical. Database-dependent tests must clearly identify their prerequisites and must not run destructive operations against shared data.
+The first run needs no Snowflake credentials. Database tests mock the connection and never run destructive operations against shared data.
 
 ## 5. Implementation Order
 
-Build the prototype incrementally, validating each stage before moving on.
+We built the prototype incrementally and validated each stage before moving on.
 
-### Phase 1 — Resolve the stack decision
+### Phase 1: Resolve the stack decision (done Nov 5, 2026)
 
-- Resolve [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52).
-- Confirm the language, framework, dependency manager, Snowflake connector, and execution environment.
-- Record the selected stack and rationale.
-- Finalize the directory structure and runnable setup instructions.
+- Resolved [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52) and recorded the stack in `CLAUDE.md` and proposal §4.
 
-**Exit criterion:** The team agrees on the stack and can document a reproducible development environment.
+**Exit criterion met:** the team agreed on the stack and documented a reproducible environment.
 
-### Phase 2 — Establish the project foundation
+### Phase 2: Establish the project foundation (done, #62)
 
-- Create the prototype directory and essential files.
-- Add dependency and runtime configuration.
-- Add `.gitignore` and `.env.example`.
-- Implement environment-variable loading and validation.
-- Add a minimal application entry point and a basic unit-test setup.
+- Created the prototype directory, `requirements.txt`, `.env.example` and the settings loader.
+- Added a minimal entry point and the pytest setup.
 
-**Exit criterion:** A developer can install dependencies, validate configuration, and run a basic local test without exposing secrets.
+**Exit criterion met:** a member can install dependencies, validate configuration and run the tests without exposing secrets.
 
-### Phase 3 — Implement Snowflake connectivity
+### Phase 3: Implement Snowflake connectivity (done, #62)
 
-- Configure the selected Snowflake client to read connection settings from environment variables.
-- Implement a small, reusable connection module.
-- Add safe error handling for missing settings, authentication failures, and connection timeouts.
-- Add unit tests using mocked connections.
-- Add an optional integration test that verifies connectivity and executes a harmless read-only query.
+- Wrote one reusable connection module that reads its settings from environment variables.
+- Added safe error handling for missing settings and tests with mocked connections.
+- Added the optional live smoke test.
 
-**Exit criterion:** The connection can be tested independently, and no credentials are embedded in source code or printed in logs.
+**Exit criterion met:** the connection is tested on its own, and no credentials appear in code or logs.
 
-### Phase 4 — Build the core data workflow
+### Phase 4: Build the core data workflow (done, #108 to #111, #116 to #119, #179, #181)
 
-- Identify the minimum data required for the prototype.
-- Implement the necessary Snowflake queries and data-access functions.
-- Separate data-access logic from application or presentation logic.
-- Test the workflow with synthetic fixtures and, where available, approved test data.
-- Validate expected results and handle empty results and common query failures.
+- Wrote the extract queries and the conversion from rows to records.
+- Built positions and FIFO lots, resolution matching, realized and unrealized PNL, both rankings and the behavior metrics, each tested on the worked example.
+- Added the synthetic demo dataset (#196) and stored each run in SQLite (#177).
 
-**Exit criterion:** The core workflow returns the expected data and has repeatable tests.
+**Exit criterion met:** the workflow returns the hand computed results and has repeatable tests.
 
-### Phase 5 — Build the application interface
+### Phase 5: Build the application interface (done, #126, #128, #129, #130)
 
-- Implement the smallest interface or command-line workflow needed to demonstrate the core functionality.
-- Connect the interface to the service and data-access layers.
-- Add input validation, loading or execution feedback, and useful error messages.
-- Confirm that secrets and sensitive connection details are never exposed to users.
+- Built the leaderboard and wallet lookup pages and the results API on the stored results.
+- Added address validation and messages for empty windows and unknown wallets.
 
-**Exit criterion:** A developer can demonstrate the intended end-to-end prototype workflow.
+**Exit criterion met:** a member can demonstrate the workflow from trades to the leaderboard.
 
-### Phase 6 — Validate and document
+### Phase 6: Validate and document (CPSC 491)
 
-- Run all unit tests and applicable integration tests.
-- Test setup from a clean environment using the documented instructions.
-- Review Git changes for accidentally staged secrets.
-- Document architecture, limitations, and remaining work.
-- Record follow-up issues for features that are outside the prototype's scope.
+- Run the extract on SonarX's real tables once the columns are mapped (Objective 1.1).
+- Compare our PNL for at least 25 wallets with Predicts.guru and Polymarket Analytics (Objective 1.4).
+- Measure page load times on the full data (Objective 3.4) and record the limitations that remain.
 
-**Exit criterion:** Another team member can configure, run, test, and demonstrate the prototype using the README alone.
+**Exit criterion:** another member can configure, run, test and demonstrate the prototype from the README alone, on SonarX data.
 
 ## 6. Development Principles
 
-- **Security first:** Credentials come from environment variables or an approved secret-management mechanism.
-- **Incremental delivery:** Build and test one layer at a time rather than implementing the entire application at once.
-- **Separation of concerns:** Keep configuration, data access, business logic, and presentation independently testable.
-- **Reproducibility:** Document exact, verified commands and required software versions.
-- **Minimal scope:** Implement only the functionality needed to validate the prototype's core workflow.
-- **Safe database access:** Prefer read-only operations and approved test data during early development.
-- **Document decisions:** Update the architecture documentation when the team finalizes the stack or changes a major design choice.
+- **Security first:** credentials come only from environment variables or a secret manager.
+- **Incremental delivery:** one layer at a time, each with its tests, rather than the whole application at once.
+- **Separation of concerns:** configuration, data access, business rules and presentation are tested independently.
+- **Reproducibility:** exact, pinned versions and verified commands.
+- **Minimal scope:** only what the specifications require.
+- **Safe database access:** read only queries against SonarX's data.
+- **Document decisions:** every stack decision is recorded in `CLAUDE.md`, proposal §4 and the architecture design.
 
 ## 7. Open Dependencies and Completion Criteria
 
-The following remain dependent on Issue #52:
+The stack no longer blocks anything. What remains open depends on SonarX's data rather than on our choices:
 
-- Selected language and framework.
-- Dependency installation and application launch commands.
-- Snowflake connector and authentication mechanism.
-- Final module layout and framework-specific configuration.
-- Deployment and environment-specific setup.
+- Which SonarX tables and columns hold each field our specifications need (`docs/specs/data-sources.md`, #25).
+- Where the latest price of an open position comes from (Q3 in #107).
+- Hosting and a refresh schedule for the dashboard, if SonarX wants it deployed.
 
-The prototype foundation is ready for implementation when the stack decision is recorded, the setup is reproducible, secret handling is verified, and the team has agreed on the minimum end-to-end workflow.
-
-The prototype is ready for demonstration when that workflow runs successfully, the applicable tests pass, and another developer can follow the documented setup without needing undocumented steps.
+The prototype was ready for demonstration once the workflow ran end to end, the tests passed and another member could follow the setup without undocumented steps. All three were true on the demo dataset by November 29, 2026.
 
 ## 8. Implementation Diagram
 
-```mermaid 
-%% High-Level Module Prototype Diagram: Figure 3. User Flow Visualization
+```mermaid
+%% High level module diagram of the prototype
 flowchart TD
     User["User"]
 
-    subgraph App["Poly Market Prototype"]
-        UI["Application Interface"]
-        Services["Services"]
-        DB["Database Access"]
+    subgraph App["Polymarket PNL prototype"]
+        UI["Application interface<br/>pages, API, command line"]
+        Services["Services<br/>positions, PNL, rankings"]
+        DB["Database access<br/>Snowflake and SQLite"]
         Config["Configuration"]
-        
+
         UI --> Services
         Services --> DB
         Config -. "Provides environment variables" .-> UI
         Config -. "Provides connection settings" .-> DB
     end
 
-    Snowflake[("Snowflake Database")]
+    Snowflake[("Snowflake database")]
 
     User --> UI
     DB --> Snowflake
 
     subgraph Tests["Testing"]
-        UnitTests["Unit Tests"]
-        IntegrationTests["Integration Tests"]
-        Fixtures["Test Fixtures<br/>tests/fixtures/"]
+        UnitTests["Unit tests"]
+        IntegrationTests["Integration tests"]
+        Fixtures["Test fixtures<br/>tests/fixtures/"]
     end
 
     UnitTests -. "Tests modules" .-> Services

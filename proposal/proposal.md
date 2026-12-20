@@ -98,7 +98,7 @@ The implementation stack and tooling are detailed in §4.
 
 ### Environment and resources
 
-This part lists every tool and resource the project depends on and why we chose it. Most of the environment was fixed by our sponsor or by the course; the rest follows from how the PNL pipeline is built, decided on November 5, 2026, and from where results are stored, decided on November 28, 2026. The dashboard framework is still open. [[task:#52]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52 "Record the chosen prototype stack in CLAUDE.md and proposal §4")
+This part lists every tool and resource the project depends on and why we chose it. Most of the environment was fixed by our sponsor or by the course; the rest follows from how the PNL pipeline is built, decided on November 5, 2026, and from where results are stored, decided on November 28, 2026. The dashboard framework, FastAPI, was chosen on November 29, 2026. [[task:#52]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52 "Record the chosen prototype stack in CLAUDE.md and proposal §4")
 
 #### Data: SonarX's Polygon blockchain data in Snowflake
 
@@ -106,7 +106,7 @@ All of our input data comes from SonarX's Polygon blockchain data, which holds P
 
 #### Access: SonarX's Slack channel and Snowflake credentials
 
-Questions about tables and columns go to SonarX's data owner in the SonarX Slack channel, and SonarX issues Snowflake credentials and the schema documents for the Polymarket tables through that channel. Credentials for all four members are still being arranged. Until they arrive, the prototype is built and tested on fixtures, and the one test that needs a live connection is skipped. [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153 "Get SonarX console access and Snowflake credentials for all four members")
+Questions about tables and columns go to SonarX's data owner in the SonarX Slack channel, and SonarX issues Snowflake credentials and the schema documents for the Polymarket tables through that channel. SonarX gave the team access to its Console, which holds the data catalog and data dictionaries, in November 2026, and we confirmed that access on November 28. Mapping the Polymarket tables in that catalog to the fields our specifications need is the first task of the spring (Objective 1.1). Until that mapping is done, the prototype is built and tested on fixtures and on a synthetic demo dataset, and the one test that needs a live connection is skipped. [[task:#153]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/153 "Get SonarX console access and Snowflake credentials for all four members")
 
 #### Language: Python 3.12, running outside Snowflake
 
@@ -706,84 +706,75 @@ The architecture design, [`docs/design/architecture.md`](../docs/design/architec
 
 <!-- inline:begin docs/design/architecture.md (copied by scripts/inline_docs.py: edit docs/design/architecture.md, then rerun the script) -->
 
-### Design — Wallet analytics architecture and data model
+### Design — Wallet analytics architecture
 
 Epic: #24, #29, #33 · Stories: #25, #26 · Feature: #85
-Owner: Kyle Quach · Sprint: 3 · Status: draft
-Specification: [`../specs/example-spec.md`](../docs/specs/example-spec.md)
+Owner: Kyle Quach · Sprint: 3 · Status: updated for the Final proposal (Dec 2026)
+Specifications: [`../specs/pnl-calculation.md`](../docs/specs/pnl-calculation.md), [`../specs/trader-ranking.md`](../docs/specs/trader-ranking.md), [`../specs/dashboard.md`](../docs/specs/dashboard.md)
 
 **1. System context**
 
-Who and what is outside our boundary, and what crosses it.
+Who and what is outside our boundary, and what crosses it. SonarX owns the
+Snowflake database, and our system only reads from it. SonarX's clients never
+touch the pipeline or the results file: they see only the dashboard.
 
-![Two diagrams side by side. System context: SonarX clients view the dashboard of our analytics system, which pulls trades from SonarX's Snowflake database and pushes results to the dashboard. High level architecture: SonarX's Snowflake database feeds pull trades, build positions, compute PNL and rank wallets; the results are stored and shown in the dashboard.](../docs/design/diagrams/architecture.png)\
-*Figure 1 — System context (left) and high level architecture (right). Editable source: [`architecture.mmd`](../docs/design/diagrams/architecture.mmd).*
+![System context: SonarX's Snowflake database, outside our system, sends trades and resolutions to our PNL pipeline. The pipeline writes rankings and wallet summaries to a SQLite results file, the dashboard reads the precomputed results from that file, and SonarX clients view the leaderboard and wallet pages.](../docs/design/diagrams/architecture-context.png)
+*Figure 1. System context. The database is external, and clients interact only with the dashboard. Source: [`diagrams/architecture-context.mmd`](../docs/design/diagrams/architecture-context.mmd).*
 
-*Figure 1 — High-level architecture. Solid lines are built; dashed lines depend on results storage (#52).*
+**2. High level architecture**
 
-```mermaid
-flowchart LR
-  SonarxDB[("SonarX-owned Snowflake database<br>External to our system")]
-  User(["SonarX clients"])
-  subgraph ours["Our system"]
-    System["Analytics system<br>Analysis, results storage"]
-    Dashboard["Dashboard<br>Displays information"]
-  end
+The pipeline runs as a batch job as of a chosen time T. Each step takes the
+previous step's output, so every step can be tested on its own with fixtures.
+A run ends by publishing one snapshot to the SQLite results file, and both the
+results API and the dashboard pages only read that file (dashboard spec
+NFR-2), so a page never recomputes PNL while a client waits.
 
-  SonarxDB -->|Trades pulled by our system| System
-  System -->|Results pushed to dashboard| Dashboard
-  User -->|Views dashboard| Dashboard
+![High level architecture, top to bottom: SonarX Snowflake feeds the extract step, then building positions and FIFO lots, matching resolutions, realized and unrealized PNL, and ranking wallets with their metrics. The run publishes one snapshot to the SQLite results file, which the results API and the dashboard pages read.](../docs/design/diagrams/architecture.png)
+*Figure 2. High level architecture. Every arrow is built in the prototype. Source: [`diagrams/architecture.mmd`](../docs/design/diagrams/architecture.mmd).*
 
-  SonarxDB:::data
-  System:::processing
-  Dashboard:::presentation
-  User:::actor
-
-  classDef data fill:#eef2ff,stroke:#818cf8
-  classDef processing fill:#f5f3ff,stroke:#a78bfa
-  classDef presentation fill:#f0fdfa,stroke:#2dd4bf
-  classDef actor fill:#fff7ed,stroke:#fb923c
-```
-
-*Figure 2 — System context. The database is external. Clients interact only with the dashboard.*
-
-**2. Components**
+**3. Components**
 
 | Component | Responsibility | Interface | Where |
 |---|---|---|---|
-| Pull trades | reads raw trades from the SonarX Snowflake database | pending | pending |
-| Build positions | turns trades into per-wallet positions | pending | pending |
-| Compute PnL | computes profit and loss per wallet from positions | pending | pending |
-| Rank wallets | orders wallets by PnL and produces the data results | pending | pending |
-| Results storage | holds results for the dashboard (pending #52) | pending | pending |
-| Dashboard | displays results to SonarX clients | pending | pending |
+| Pull trades | reads trades and market resolutions from SonarX's Snowflake tables as of T | `extract_trades_and_resolutions(connection, as_of)` returns rows, turned into records by `rows_to_trades` and `rows_to_resolutions` | `prototype/src/database/extract.py`, `records.py`, `snowflake_client.py` |
+| Build positions | groups trades by wallet, market and outcome token and keeps one FIFO lot per purchase | `build_positions(trades, as_of)` returns positions keyed by wallet, market and token | `prototype/src/services/positions.py` |
+| Match resolutions | marks each position open or closed as of T and attaches its market's payout | `set_status(positions, resolutions, as_of)` | `prototype/src/services/resolutions.py` |
+| Compute PNL | realized PNL from sales and payouts, unrealized PNL from the latest price | `compute_realized_pnl(positions, statuses)`, `compute_unrealized_pnl(positions, statuses, latest_prices)` | `prototype/src/services/realized_pnl.py`, `unrealized_pnl.py` |
+| Rank wallets | totals per wallet, the PNL ranking and the ROI ranking with minimum activity rules | `build_wallet_summaries`, `build_pnl_rankings`, `build_roi_rankings` | `prototype/src/services/pnl_ranking.py` |
+| Behavior metrics | win rate, average entry price, holding period and market categories | `compute_trading_metrics`, `compute_entry_and_categories`, `build_wallet_behavior` | `prototype/src/services/trading_metrics.py`, `entry_categories.py`, `wallet_behavior.py` |
+| Results storage | keeps each run's rankings and wallet summaries as one snapshot, figures stored as text | `publish_snapshot` writes, repository functions read | `prototype/src/database/sqlite_client.py`, `rankings_repository.py`, `summaries_repository.py` |
+| Results API | serves the stored rankings and wallet summaries as JSON | `GET /rankings/pnl`, `GET /rankings/roi`, `GET /wallets/{address}` | `prototype/src/app/main.py`, `app/routes/` |
+| Dashboard | leaderboard and wallet lookup pages for SonarX clients | `GET /leaderboard`, `GET /wallet/{address}` | `prototype/src/app/leaderboard.py` and its Jinja templates |
 
-**3. Data model**
+**4. Data model and data flow**
 
-Figure 1 shows the whole model. Read it from the top: trades and market
-resolutions come in from SonarX, the pipeline groups the trades into positions
-and lots, and the wallet totals and metrics are built from the positions.
-
-![ER diagram. Two pending SonarX tables, trades and resolutions, feed our tables. Many trades are grouped into one position, and each buy trade creates at most one lot. A position holds zero or more lots and is resolved by at most one resolution. One wallet PNL row totals one or more positions, and has at most one wallet metrics row.](../docs/design/diagrams/data-model.png)
-*Figure 2 — Entity-relationship model. Trades are read from the external source; positions, PnL results, and ranks are derived and written to results storage (pending #52).*
-
-**4. Data flow (level 1)**
-![Level 1 data flow: process 1.0 extracts trades and resolutions from SonarX Snowflake into store D1; 2.0 builds positions and FIFO lots into D2; 3.0 reads resolutions from D1 and positions from D2 and writes open or closed status back to D2; 4.0 reads lots and status from D2 and prices and payouts from D1 and writes PNL to D3; 5.0 reads D3 and closed positions from D2 and writes rankings and metrics to D4; 6.0 reads D2, D3 and D4 and serves the leaderboard and wallet lookup pages to the SonarX client](../docs/design/diagrams/dfd-level1.png)\
-*Figure 2 — Level 1 DFD. Source: [`diagrams/dfd-level1.mmd`](../docs/design/diagrams/dfd-level1.mmd).
-Rectangles are processes, numbered as in the specification; cylinders are data
-stores; rounded boxes are external entities.*
+The tables the pipeline reads and writes are designed in
+[`data-model.md`](../docs/design/data-model.md), and the processes and data stores between
+SonarX's data and the dashboard are drawn in [`data-flow.md`](../docs/design/data-flow.md).
+This document does not repeat those diagrams. The components above map onto
+the level 1 data flow as follows: Pull trades is process 1.0, Build positions
+is 2.0, Match resolutions is 3.0, Compute PNL is 4.0, Rank wallets and
+Behavior metrics are 5.0, and the results API and the dashboard are 6.0.
 
 **5. Key decisions**
 
 | Decision | Options considered | Chosen | Why |
 |---|---|---|---|
-| Source of trade data | SonarX Snowflake database · other feeds | SonarX Snowflake database | it is the data provider's own store and the system's single source of truth |
-| Results storage | pending | pending #52 | not yet decided; the dashboard depends on it (dashed lines in Figure 3) |
-| Ranking metric | pending | pending | pending |
+| Source of trade data | SonarX Snowflake database | SonarX Snowflake database | it is the sponsor's own data and the single source of truth for Phase 1 |
+| Where PNL is computed | SQL inside Snowflake · Python inside Snowflake · Python outside Snowflake | Python 3.12 outside Snowflake (#52, Nov 5, 2026) | FIFO lot matching is easier to write and test in Python, and the tests run without credentials |
+| Money arithmetic | binary floating point · `decimal.Decimal` | `decimal.Decimal`, rounded only for display | floating point cannot hold most cent values exactly, so sums drift (pnl-calculation NFR-2) |
+| Results storage | tables in Snowflake · a hosted database such as PostgreSQL · SQLite | SQLite through the standard library (#177, Nov 28, 2026) | one file, no server or password, milliseconds per read, and SonarX shares its data read only |
+| Dashboard framework | Flask · FastAPI | FastAPI with Jinja templates (Leila De Belen, Nov 29, 2026) | the same framework as the results API (#130), so one server, and `TestClient` tests in pytest |
+| Ranking metric | total PNL only · ROI only · both | both: total PNL, and ROI for wallets that pass the minimum activity rules | total PNL alone favors large wallets and ROI alone rewards small lucky wallets (trader-ranking spec) |
 
 **6. What is NOT designed yet**
 
-Results storage is pending #52, so the path from results to dashboard is dashed in Figure 3. pending They have no boxes in Figure 1 on purpose — an empty space in a diagram is information.
+Mapping proxy wallets to their owners' wallets and real time data are SonarX's
+second phase, so they have no boxes in Figure 2 on purpose. The source of the
+latest price for open positions is still an open question (Q3 in #107), so a
+live run takes the prices on the command line. Hosting the dashboard for
+SonarX's clients, and refreshing the results on a schedule, are left for
+CPSC 491.
 
 <!-- inline:end docs/design/architecture.md -->
 
@@ -791,71 +782,62 @@ The prototype implementation and module diagram, [`docs/design/implementation.md
 
 <!-- inline:begin docs/design/implementation.md (copied by scripts/inline_docs.py: edit docs/design/implementation.md, then rerun the script) -->
 
-Epic: #24, #29, #33 · Stories: Implemtation Plan + Mermaid Diagram
+Epic: #24, #29, #33 · Stories: #25, #26 · Task: #61
 
 ### Prototype Structure, Setup, and Implementation Plan
 
 **1. Purpose**
 
-The `prototype/` directory will contain the initial working implementation of EpicEngineers. It will provide a small, testable environment for validating the selected application stack, connecting to Snowflake, and demonstrating the core workflow before expanding into a complete application.
+The `prototype/` directory holds the first working implementation of our PNL tool. It gave us a small, testable environment in which we validated the chosen stack, connected to Snowflake, and demonstrated the core workflow end to end before the full build in CPSC 491.
 
-**Dependency:** Implementation is blocked on the technology stack decision in [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52). The folder structure below is a proposed baseline. Framework-specific dependencies, commands, and configuration must be finalized after that decision.
+**Stack (decided).** The stack decision in [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52) was made on November 5, 2026: the pipeline is Python 3.12 running outside Snowflake, reading with `snowflake-connector-python`. Results storage was decided on November 28, 2026 (SQLite, #177), and the dashboard framework on November 29, 2026 (FastAPI with Jinja templates). This document was first written while #52 was open; it now records the layout and build order we actually followed.
 
-**2. Proposed Directory Structure**
+**2. Directory Structure**
 
 ```text
 prototype/
-├── README.md
-├── .env.example
-├── .gitignore
-├── config/
-│   └── README.md
+├── README.md              how to install, run, test and troubleshoot
+├── .env.example           the Snowflake variable names, no values
+├── requirements.txt       pinned dependencies
+├── pytest.ini             puts src/ on the import path for tests
 ├── src/
-│   ├── app/
-│   │   └── README.md
-│   ├── services/
-│   │   └── README.md
-│   ├── database/
-│   │   └── README.md
-│   └── config/
-│       └── README.md
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── fixtures/
-
+│   ├── config/            settings.py: reads and validates the SNOWFLAKE_ variables
+│   ├── database/          snowflake_client.py, extract.py, records.py (reading SonarX)
+│   │                      sqlite_client.py, rankings_repository.py, summaries_repository.py (results file)
+│   ├── services/          positions, resolutions, realized and unrealized PNL,
+│   │                      rankings, trading metrics, entry price and categories
+│   └── app/               run_pipeline.py, smoke_query.py, leaderboard.py, main.py,
+│       ├── routes/        results API endpoints for rankings and wallets
+│       └── templates/     leaderboard.html and wallet.html
+└── tests/
+    ├── unit/              run anywhere, no credentials
+    ├── integration/       live Snowflake smoke test, skipped without credentials
+    └── fixtures/          the PNL worked example and the synthetic demo dataset
 ```
-
-The exact filenames and source directories may change based on the decision in Issue #52.
 
 ***Directory responsibilities***
 
-- **`README.md`** — Documents prerequisites, environment setup, running the prototype, troubleshooting, and the implementation sequence.
-- **`.env.example`** — Lists required environment variable names and safe placeholder values. It must never contain actual credentials.
-- **`.gitignore`** — Prevents local environment files, secrets, virtual environments, dependency artifacts, caches, and generated files from being committed.
-- **`config/`** — Holds non-secret configuration documentation and configuration examples.
-- **`src/app/`** — Contains application entry points and the primary application workflow.
-- **`src/services/`** — Contains reusable business logic and operations independent of the user interface.
-- **`src/database/`** — Contains Snowflake connection handling and data-access logic, including queries or repository functions.
-- **`src/config/`** — Loads and validates environment variables and exposes application configuration.
-- **`tests/unit/`** — Tests individual functions and modules without requiring a live Snowflake connection.
-- **`tests/integration/`** — Tests interactions between components and, when credentials and access are available, Snowflake connectivity and queries.
-- **`tests/fixtures/`** — Contains synthetic test data and other non-sensitive test fixtures.
-- **`docs/architecture.md`** — Records architectural decisions, component responsibilities, data flow, and known limitations.
+- **`README.md`**: documents prerequisites, environment setup, running the pipeline and the dashboard, testing and troubleshooting.
+- **`.env.example`**: lists the required environment variable names with empty values. It never contains real credentials.
+- **`src/config/`**: loads and validates environment variables and stops with exit code 2, naming the missing variables, when one is absent.
+- **`src/database/`**: the only code that talks to Snowflake, plus the code that writes and reads the SQLite results file.
+- **`src/services/`**: the business rules from our specifications, with no Snowflake imports, so every rule is tested on fixtures.
+- **`src/app/`**: command line and web entry points: the pipeline run, the smoke query, the dashboard pages and the results API.
+- **`tests/unit/`**: tests individual functions and pages without a live Snowflake connection.
+- **`tests/integration/`**: the live smoke query, run only when every `SNOWFLAKE_` variable is set.
+- **`tests/fixtures/`**: synthetic data only: the hand computed worked example from the PNL specification and the demo dataset.
 
-Do not create unnecessary abstraction layers before the stack and initial requirements are confirmed. Keep the first working version small.
+We kept the layers thin on purpose. A new layer was added only when a requirement needed it: the SQLite repository arrived with #177 and the templates with the dashboard pages.
 
 **3. Configuration and Secret Management**
 
 ***Security requirement***
 
-**Snowflake passwords must always be supplied through environment variables. Never hardcode passwords, commit them to the repository, or include them in logs, screenshots, error messages, or documentation.**
+**Snowflake passwords are always supplied through environment variables. They are never hardcoded, committed to the repository, or included in logs, screenshots, error messages or documentation.**
 
-The prototype must fail safely when required configuration is missing instead of silently using credentials embedded in source code.
+The prototype fails safely when required configuration is missing instead of falling back to credentials in source code, and the unit tests in `tests/unit/test_settings.py` check that the password is never printed.
 
 ***Environment variables***
-
-The following names are proposed; confirm the required connection parameters against the selected Snowflake connector.
 
 | Variable | Purpose |
 |---|---|
@@ -863,36 +845,35 @@ The following names are proposed; confirm the required connection parameters aga
 | `SNOWFLAKE_USER` | Snowflake username |
 | `SNOWFLAKE_PASSWORD` | Snowflake password |
 | `SNOWFLAKE_WAREHOUSE` | Warehouse used for queries |
-| `SNOWFLAKE_DATABASE` | Target database |
-| `SNOWFLAKE_SCHEMA` | Target schema |
+| `SNOWFLAKE_DATABASE` | Database that holds SonarX's Polymarket tables |
+| `SNOWFLAKE_SCHEMA` | Schema that holds those tables |
 | `SNOWFLAKE_ROLE` | Role used by the connection, if required |
 
 ***Local setup***
 
-1. Install the runtime and dependency manager required by the selected stack.
-2. Copy `.env.example` to a local `.env` file, if the chosen framework supports this workflow.
-3. Enter the required configuration values locally. Obtain credentials through the team's approved secret-sharing process.
-4. Verify that `.env` is ignored by Git before entering any secrets.
-5. Install the project's dependencies using the commands documented for the selected stack.
-6. Run configuration validation and unit tests before attempting a database connection.
+1. Install Python 3.12.
+2. From `prototype/`, create a virtual environment and run `pip install -r requirements.txt`.
+3. Copy `.env.example` to `.env` and fill in the values SonarX shares through the Slack channel.
+4. Confirm that `git status` does not list `.env` before going further.
+5. Run `python -m pytest -q`, then `python src/app/smoke_query.py` to check the live connection.
 
-The `.env.example` file should contain only placeholder values, for example:
+`.env.example` contains only names:
 
 ```dotenv
-SNOWFLAKE_ACCOUNT=your_account_identifier
-SNOWFLAKE_USER=your_username
+SNOWFLAKE_ACCOUNT=
+SNOWFLAKE_USER=
 SNOWFLAKE_PASSWORD=
-SNOWFLAKE_WAREHOUSE=your_warehouse
-SNOWFLAKE_DATABASE=your_database
-SNOWFLAKE_SCHEMA=your_schema
-SNOWFLAKE_ROLE=your_role
+SNOWFLAKE_WAREHOUSE=
+SNOWFLAKE_DATABASE=
+SNOWFLAKE_SCHEMA=
+SNOWFLAKE_ROLE=
 ```
 
-The real `.env` file must remain local and untracked. If the selected deployment environment provides a secret manager or injects environment variables directly, use that mechanism instead of requiring a `.env` file.
+The real `.env` file stays local and untracked. If the dashboard is hosted in CPSC 491, the host's secret manager will inject the same variables instead.
 
-***Required Git protections***
+***Git protections***
 
-The `.gitignore` file should include at least:
+The repository's `.gitignore` covers at least:
 
 ```gitignore
 # Secrets and local configuration
@@ -905,115 +886,95 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-node_modules/
-dist/
-build/
-coverage/
 .pytest_cache/
+results.db
 ```
 
-Adjust these patterns for the selected stack and any existing repository conventions. Before committing, inspect staged changes and verify that no credentials or sensitive configuration files are included.
+The repository harness also scans every pull request for committed secrets.
 
 **4. How to Run the Prototype**
 
-The exact commands are intentionally deferred until Issue #52 establishes the stack.
+The verified commands live in `prototype/README.md`. In short, from `prototype/`:
 
-Once the decision is finalized, the `prototype/README.md` must provide a verified sequence covering:
+| Step | Command | What it shows |
+|---|---|---|
+| Install | `pip install -r requirements.txt` | pinned dependencies |
+| Test | `python -m pytest -q` | every specification rule checked on fixtures |
+| Worked example | `python src/app/run_pipeline.py` | the PNL specification's hand computed example, end to end |
+| Demo dataset | `python src/app/run_pipeline.py --demo --store` | the pipeline on 151 synthetic wallets, stored in `results.db` |
+| Dashboard | `python src/app/leaderboard.py` | leaderboard and wallet pages at http://127.0.0.1:8000/leaderboard |
+| Results API | `python -m uvicorn main:app --app-dir src` | JSON endpoints, documented at `/docs` |
+| Live check | `python src/app/smoke_query.py` | one read only query against Snowflake, with credentials |
 
-1. **Prerequisites:** Supported runtime version, dependency manager, and any required external accounts or permissions.
-2. **Installation:** Exact commands to install dependencies from the prototype directory.
-3. **Configuration:** How to supply environment variables and validate required settings.
-4. **Local execution:** The exact command to launch the application and the local URL or CLI invocation, as applicable.
-5. **Testing:** Commands for unit tests and integration tests, with clear instructions for tests requiring Snowflake access.
-6. **Troubleshooting:** Common setup failures, missing environment variables, authentication errors, and connectivity or permission issues.
-
-The first run should support a local smoke test without requiring live Snowflake credentials wherever practical. Database-dependent tests must clearly identify their prerequisites and must not run destructive operations against shared data.
+The first run needs no Snowflake credentials. Database tests mock the connection and never run destructive operations against shared data.
 
 **5. Implementation Order**
 
-Build the prototype incrementally, validating each stage before moving on.
+We built the prototype incrementally and validated each stage before moving on.
 
-***Phase 1 — Resolve the stack decision***
+***Phase 1: Resolve the stack decision (done Nov 5, 2026)***
 
-- Resolve [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52).
-- Confirm the language, framework, dependency manager, Snowflake connector, and execution environment.
-- Record the selected stack and rationale.
-- Finalize the directory structure and runnable setup instructions.
+- Resolved [Issue #52](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/52) and recorded the stack in `CLAUDE.md` and proposal §4.
 
-**Exit criterion:** The team agrees on the stack and can document a reproducible development environment.
+**Exit criterion met:** the team agreed on the stack and documented a reproducible environment.
 
-***Phase 2 — Establish the project foundation***
+***Phase 2: Establish the project foundation (done, #62)***
 
-- Create the prototype directory and essential files.
-- Add dependency and runtime configuration.
-- Add `.gitignore` and `.env.example`.
-- Implement environment-variable loading and validation.
-- Add a minimal application entry point and a basic unit-test setup.
+- Created the prototype directory, `requirements.txt`, `.env.example` and the settings loader.
+- Added a minimal entry point and the pytest setup.
 
-**Exit criterion:** A developer can install dependencies, validate configuration, and run a basic local test without exposing secrets.
+**Exit criterion met:** a member can install dependencies, validate configuration and run the tests without exposing secrets.
 
-***Phase 3 — Implement Snowflake connectivity***
+***Phase 3: Implement Snowflake connectivity (done, #62)***
 
-- Configure the selected Snowflake client to read connection settings from environment variables.
-- Implement a small, reusable connection module.
-- Add safe error handling for missing settings, authentication failures, and connection timeouts.
-- Add unit tests using mocked connections.
-- Add an optional integration test that verifies connectivity and executes a harmless read-only query.
+- Wrote one reusable connection module that reads its settings from environment variables.
+- Added safe error handling for missing settings and tests with mocked connections.
+- Added the optional live smoke test.
 
-**Exit criterion:** The connection can be tested independently, and no credentials are embedded in source code or printed in logs.
+**Exit criterion met:** the connection is tested on its own, and no credentials appear in code or logs.
 
-***Phase 4 — Build the core data workflow***
+***Phase 4: Build the core data workflow (done, #108 to #111, #116 to #119, #179, #181)***
 
-- Identify the minimum data required for the prototype.
-- Implement the necessary Snowflake queries and data-access functions.
-- Separate data-access logic from application or presentation logic.
-- Test the workflow with synthetic fixtures and, where available, approved test data.
-- Validate expected results and handle empty results and common query failures.
+- Wrote the extract queries and the conversion from rows to records.
+- Built positions and FIFO lots, resolution matching, realized and unrealized PNL, both rankings and the behavior metrics, each tested on the worked example.
+- Added the synthetic demo dataset (#196) and stored each run in SQLite (#177).
 
-**Exit criterion:** The core workflow returns the expected data and has repeatable tests.
+**Exit criterion met:** the workflow returns the hand computed results and has repeatable tests.
 
-***Phase 5 — Build the application interface***
+***Phase 5: Build the application interface (done, #126, #128, #129, #130)***
 
-- Implement the smallest interface or command-line workflow needed to demonstrate the core functionality.
-- Connect the interface to the service and data-access layers.
-- Add input validation, loading or execution feedback, and useful error messages.
-- Confirm that secrets and sensitive connection details are never exposed to users.
+- Built the leaderboard and wallet lookup pages and the results API on the stored results.
+- Added address validation and messages for empty windows and unknown wallets.
 
-**Exit criterion:** A developer can demonstrate the intended end-to-end prototype workflow.
+**Exit criterion met:** a member can demonstrate the workflow from trades to the leaderboard.
 
-***Phase 6 — Validate and document***
+***Phase 6: Validate and document (CPSC 491)***
 
-- Run all unit tests and applicable integration tests.
-- Test setup from a clean environment using the documented instructions.
-- Review Git changes for accidentally staged secrets.
-- Document architecture, limitations, and remaining work.
-- Record follow-up issues for features that are outside the prototype's scope.
+- Run the extract on SonarX's real tables once the columns are mapped (Objective 1.1).
+- Compare our PNL for at least 25 wallets with Predicts.guru and Polymarket Analytics (Objective 1.4).
+- Measure page load times on the full data (Objective 3.4) and record the limitations that remain.
 
-**Exit criterion:** Another team member can configure, run, test, and demonstrate the prototype using the README alone.
+**Exit criterion:** another member can configure, run, test and demonstrate the prototype from the README alone, on SonarX data.
 
 **6. Development Principles**
 
-- **Security first:** Credentials come from environment variables or an approved secret-management mechanism.
-- **Incremental delivery:** Build and test one layer at a time rather than implementing the entire application at once.
-- **Separation of concerns:** Keep configuration, data access, business logic, and presentation independently testable.
-- **Reproducibility:** Document exact, verified commands and required software versions.
-- **Minimal scope:** Implement only the functionality needed to validate the prototype's core workflow.
-- **Safe database access:** Prefer read-only operations and approved test data during early development.
-- **Document decisions:** Update the architecture documentation when the team finalizes the stack or changes a major design choice.
+- **Security first:** credentials come only from environment variables or a secret manager.
+- **Incremental delivery:** one layer at a time, each with its tests, rather than the whole application at once.
+- **Separation of concerns:** configuration, data access, business rules and presentation are tested independently.
+- **Reproducibility:** exact, pinned versions and verified commands.
+- **Minimal scope:** only what the specifications require.
+- **Safe database access:** read only queries against SonarX's data.
+- **Document decisions:** every stack decision is recorded in `CLAUDE.md`, proposal §4 and the architecture design.
 
 **7. Open Dependencies and Completion Criteria**
 
-The following remain dependent on Issue #52:
+The stack no longer blocks anything. What remains open depends on SonarX's data rather than on our choices:
 
-- Selected language and framework.
-- Dependency installation and application launch commands.
-- Snowflake connector and authentication mechanism.
-- Final module layout and framework-specific configuration.
-- Deployment and environment-specific setup.
+- Which SonarX tables and columns hold each field our specifications need (`docs/specs/data-sources.md`, #25).
+- Where the latest price of an open position comes from (Q3 in #107).
+- Hosting and a refresh schedule for the dashboard, if SonarX wants it deployed.
 
-The prototype foundation is ready for implementation when the stack decision is recorded, the setup is reproducible, secret handling is verified, and the team has agreed on the minimum end-to-end workflow.
-
-The prototype is ready for demonstration when that workflow runs successfully, the applicable tests pass, and another developer can follow the documented setup without needing undocumented steps.
+The prototype was ready for demonstration once the workflow ran end to end, the tests passed and another member could follow the setup without undocumented steps. All three were true on the demo dataset by November 29, 2026.
 
 **8. Implementation Diagram**
 
@@ -1039,7 +1000,7 @@ data (positions, lots, wallet PNL and wallet metrics), and how they connect.*
 access to its Console, which holds its data catalog and data dictionaries, on
 November 19, 2026. We have not yet compared the two SonarX boxes in Figure 4
 against it, so they are still *inferred* from what our specifications need.
-Their names, columns and keys are our best guess and are marked PENDING. Our own four tables are drawn from the two
+Their names, columns and keys are our best guess and are marked "inferred". Our own four tables are drawn from the two
 specifications and do not depend on SonarX's naming.
 
 **1. The picture**
@@ -1048,14 +1009,14 @@ Figure 4 shows the whole model. Read it from the top: trades and market
 resolutions come in from SonarX, the pipeline groups the trades into positions
 and lots, and the wallet totals and metrics are built from the positions.
 
-![ER diagram. Two pending SonarX tables, trades and resolutions, feed our tables. Many trades are grouped into one position, and each buy trade creates at most one lot. A position holds zero or more lots and is resolved by at most one resolution. One wallet PNL row totals one or more positions, and has at most one wallet metrics row.](../docs/design/diagrams/data-model.png)\
-*Figure 4 — ER diagram of the SonarX source tables (pending, inferred) and the
+![ER diagram. Two inferred SonarX tables, trades and resolutions, feed our tables. Many trades are grouped into one position, and each buy trade creates at most one lot. A position holds zero or more lots and is resolved by at most one resolution. One wallet PNL row totals one or more positions, and has at most one wallet metrics row.](../docs/design/diagrams/data-model.png)\
+*Figure 4. ER diagram of the SonarX source tables (inferred from our specifications) and the
 tables we create. It answers one question: what data do we read and store, and
 how is it related? Editable source: [`diagrams/data-model.mmd`](../docs/design/diagrams/data-model.mmd).
 Comments on our columns cite the requirement that needs them (FR numbers are
 from the position spec unless marked "ranking").*
 
-Figure 4 shows how our data fits together. We start with two kinds of data from SonarX: the trades each wallet made and the results of the markets those trades were in. We haven't checked them against SonarX's table documentation yet, so those two boxes are our best guess based on what our specs need, and they're marked pending. From the trades we build a position for each wallet, market and outcome (YES or NO), and a lot for each buy so that sales can be matched against the oldest purchase first. A market's result, or running out of shares, closes a position, and each position records its profit and loss.
+Figure 4 shows how our data fits together. We start with two kinds of data from SonarX: the trades each wallet made and the results of the markets those trades were in. We haven't checked them against SonarX's table documentation yet, so those two boxes are our best guess based on what our specs need, and they're marked inferred. From the trades we build a position for each wallet, market and outcome (YES or NO), and a lot for each buy so that sales can be matched against the oldest purchase first. A market's result, or running out of shares, closes a position, and each position records its profit and loss.
 
 From there the diagram rolls up. The wallet PNL table adds up a wallet's positions into one total, and the wallet metrics table holds the numbers we use to rank and describe traders, like ROI, win rate and average entry price. Everything in our own tables comes from a requirement in the PNL and ranking specs. Anything we haven't decided yet, such as tracking exactly which lots each sale used up, is left out on purpose and listed in the design document. Once we check the two SonarX boxes against SonarX's data dictionary, we'll update them and note the date.
 
@@ -1082,12 +1043,12 @@ time T", and the ranking spec (NFR-4) requires each output to state it.
 | Wallet PNL → position | one wallet row to one or more positions | the totals add up the wallet's positions (FR-14) |
 | Wallet PNL → wallet metrics | one to zero or one | metrics are built for ranked wallets (ranking FR-11) |
 
-**4. SonarX source tables: pending**
+**4. SonarX source tables: inferred until checked**
 
 | Drawn as | What our specs need from it | Status |
 |---|---|---|
-| SonarX trades (inferred) | wallet, market, outcome token, buy or sell, price per share, shares, chain order (block, then position in block) and time | **pending**: Console access received, columns not checked yet |
-| SonarX resolutions (inferred) | resolved outcome, payout per share, resolution time | **pending**: same |
+| SonarX trades (inferred) | wallet, market, outcome token, buy or sell, price per share, shares, chain order (block, then position in block) and time | inferred: Console access received Nov 19, 2026; columns to be checked in spring Objective 1.1 |
+| SonarX resolutions (inferred) | resolved outcome, payout per share, resolution time | inferred: same as trades |
 
 The column names in these two boxes are the *ideas* the specs use, not real
 SonarX column names. Which SonarX table and column holds each field is the job
@@ -1097,7 +1058,7 @@ and to note the document and date. That check is **not done yet**:
 
 | SonarX schema source | Access received on | Checked against Figure 4 on |
 |---|---|---|
-| SonarX Console: Data Catalog and Data Dictionary | 2026-11-19 | not checked yet |
+| SonarX Console: Data Catalog and Data Dictionary | 2026-11-19 | scheduled for spring week 1 (Objective 1.1) |
 
 After the check, put its date in the last column, rename the two boxes and
 their columns to match, and remove "inferred" from Figure 4 in the same pull request.
@@ -1109,8 +1070,7 @@ review, since the data model will outlast the sprint.
 
 - **Rows are keyed by `as_of_time`**, so running again for another T does not
   overwrite the first run.
-- **Per position PNL is stored on `POSITION`.** `data-flow.md` (#58, still on
-  its own branch) says the PNL store holds PNL per position and per wallet, so
+- **Per position PNL is stored on `POSITION`.** `data-flow.md` (#58) says the PNL store holds PNL per position and per wallet, so
   one of the two documents will change.
 - **Rank, ROI and amount spent live in `WALLET_METRICS`** rather than a
   separate ranking table.
@@ -1278,7 +1238,7 @@ One lifeline for each component in the high level architecture in
 | Pull trades | Pull trades | Queries trades and market resolutions, and hands both on | 1 |
 | Build positions | Build positions | Groups trades into positions and FIFO lots, then sets each position open or closed | 2 and 3 |
 | Compute PnL | Compute PnL | Computes realized and unrealized PNL per position and per wallet | 4 |
-| Results storage | Results storage (pending #52) | Receives the saved results | none (storage) |
+| SQLite results file | Results storage (SQLite, #177) | Receives the saved results as one snapshot | none (storage) |
 
 **3. Messages, in order**
 
@@ -1328,11 +1288,13 @@ named here and not drawn.
 - **Failures and retries**, such as a query that fails or a write that does
   not land. No behavior has been decided.
 - **What a second run for the same T does to saved results** (replace or add).
-  NFR-1 in the specification requires identical results, and storage is
-  pending #52.
+  NFR-1 in the specification requires identical results. In the prototype a
+  run publishes a new snapshot and the newest published snapshot is the one
+  the dashboard reads (#177), so a second run adds rather than overwrites.
 - **Ranking and trading metrics (step 5, #54), serving the dashboard (step 6,
   #33).** They come after the run in this document.
-- **Storage technology and the stack.** Decided in #52.
+- **Storage technology and the stack.** Decided: Python outside Snowflake
+  (#52) and a SQLite results file (#177).
 - **Events other than buys and sells** (splits, merges, redemptions,
   transfers). Open question Q4 in the specification.
 - **Phase 2**: linking proxy wallets to owner wallets, and real time data.
@@ -1605,7 +1567,7 @@ In CPSC 491 we build the objectives in §2 in the order the data flows: first th
 
 The hours are estimates of 8 hours per story point on each objective's issue, plus the final report, about 350 hours in total or about 5 hours per member per week. We will revise them at the first spring sprint planning, once our fall velocity is final.
 
-The plan rests on these assumptions. SonarX's Snowflake credentials and its schema documents for the Polymarket tables arrive before the spring semester begins; if they do not, Phase 1 slips by the same amount, and validation (1.4) shrinks to fewer wallets before anything later is cut. Our mentor at SonarX and SonarX's data owner stay available in the SonarX Slack channel. The data covers the last 12 months of Polygon data, as agreed at kickoff. Where the results are stored and which dashboard framework we use are decided in week 1, because Phase 4 depends on both. Mapping proxy wallets to their owners' wallets and real time data are SonarX's second phase and are outside the objectives in §2, so they are not scheduled here.
+The plan rests on these assumptions. The team already has access to SonarX's Console and its schema documents; the Snowflake query credentials for all four members must be working by week 1 of the spring; if they are not, Phase 1 slips by the same amount, and validation (1.4) shrinks to fewer wallets before anything later is cut. Our mentor at SonarX and SonarX's data owner stay available in the SonarX Slack channel. The data covers the last 12 months of Polygon data, as agreed at kickoff. Where the results are stored (SQLite) and which dashboard framework we use (FastAPI) were decided this fall, so Phase 4 can start on the pages the prototype already has. Mapping proxy wallets to their owners' wallets and real time data are SonarX's second phase and are outside the objectives in §2, so they are not scheduled here.
 
 ## 7. AI Usage
 

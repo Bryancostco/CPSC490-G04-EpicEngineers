@@ -43,7 +43,7 @@ One lifeline for each component in the high level architecture in
 | Pull trades | Pull trades | Queries trades and market resolutions, and hands both on | 1 |
 | Build positions | Build positions | Groups trades into positions and FIFO lots, then sets each position open or closed | 2 and 3 |
 | Compute PnL | Compute PnL | Computes realized and unrealized PNL per position and per wallet | 4 |
-| Results storage | Results storage (pending #52) | Receives the saved results | none (storage) |
+| SQLite results file | Results storage (SQLite, #177) | Receives the saved results as one snapshot | none (storage) |
 
 ## 3. Messages, in order
 
@@ -93,11 +93,13 @@ named here and not drawn.
 - **Failures and retries**, such as a query that fails or a write that does
   not land. No behavior has been decided.
 - **What a second run for the same T does to saved results** (replace or add).
-  NFR-1 in the specification requires identical results, and storage is
-  pending #52.
+  NFR-1 in the specification requires identical results. In the prototype a
+  run publishes a new snapshot and the newest published snapshot is the one
+  the dashboard reads (#177), so a second run adds rather than overwrites.
 - **Ranking and trading metrics (step 5, #54), serving the dashboard (step 6,
   #33).** They come after the run in this document.
-- **Storage technology and the stack.** Decided in #52.
+- **Storage technology and the stack.** Decided: Python outside Snowflake
+  (#52) and a SQLite results file (#177).
 - **Events other than buys and sells** (splits, merges, redemptions,
   transfers). Open question Q4 in the specification.
 - **Phase 2**: linking proxy wallets to owner wallets, and real time data.

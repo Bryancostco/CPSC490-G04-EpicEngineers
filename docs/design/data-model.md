@@ -11,7 +11,7 @@ data (positions, lots, wallet PNL and wallet metrics), and how they connect.*
 access to its Console, which holds its data catalog and data dictionaries, on
 November 19, 2026. We have not yet compared the two SonarX boxes in Figure 1
 against it, so they are still *inferred* from what our specifications need.
-Their names, columns and keys are our best guess and are marked PENDING. Our own four tables are drawn from the two
+Their names, columns and keys are our best guess and are marked "inferred". Our own four tables are drawn from the two
 specifications and do not depend on SonarX's naming.
 
 ## 1. The picture
@@ -20,15 +20,15 @@ Figure 1 shows the whole model. Read it from the top: trades and market
 resolutions come in from SonarX, the pipeline groups the trades into positions
 and lots, and the wallet totals and metrics are built from the positions.
 
-![ER diagram. Two pending SonarX tables, trades and resolutions, feed our tables. Many trades are grouped into one position, and each buy trade creates at most one lot. A position holds zero or more lots and is resolved by at most one resolution. One wallet PNL row totals one or more positions, and has at most one wallet metrics row.](diagrams/data-model.png)
+![ER diagram. Two inferred SonarX tables, trades and resolutions, feed our tables. Many trades are grouped into one position, and each buy trade creates at most one lot. A position holds zero or more lots and is resolved by at most one resolution. One wallet PNL row totals one or more positions, and has at most one wallet metrics row.](diagrams/data-model.png)
 
-*Figure 1 — ER diagram of the SonarX source tables (pending, inferred) and the
+*Figure 1. ER diagram of the SonarX source tables (inferred from our specifications) and the
 tables we create. It answers one question: what data do we read and store, and
 how is it related? Editable source: [`diagrams/data-model.mmd`](diagrams/data-model.mmd).
 Comments on our columns cite the requirement that needs them (FR numbers are
 from the position spec unless marked "ranking").*
 
-Figure 1 shows how our data fits together. We start with two kinds of data from SonarX: the trades each wallet made and the results of the markets those trades were in. We haven't checked them against SonarX's table documentation yet, so those two boxes are our best guess based on what our specs need, and they're marked pending. From the trades we build a position for each wallet, market and outcome (YES or NO), and a lot for each buy so that sales can be matched against the oldest purchase first. A market's result, or running out of shares, closes a position, and each position records its profit and loss.
+Figure 1 shows how our data fits together. We start with two kinds of data from SonarX: the trades each wallet made and the results of the markets those trades were in. We haven't checked them against SonarX's table documentation yet, so those two boxes are our best guess based on what our specs need, and they're marked inferred. From the trades we build a position for each wallet, market and outcome (YES or NO), and a lot for each buy so that sales can be matched against the oldest purchase first. A market's result, or running out of shares, closes a position, and each position records its profit and loss.
 
 From there the diagram rolls up. The wallet PNL table adds up a wallet's positions into one total, and the wallet metrics table holds the numbers we use to rank and describe traders, like ROI, win rate and average entry price. Everything in our own tables comes from a requirement in the PNL and ranking specs. Anything we haven't decided yet, such as tracking exactly which lots each sale used up, is left out on purpose and listed in the design document. Once we check the two SonarX boxes against SonarX's data dictionary, we'll update them and note the date.
 
@@ -55,12 +55,12 @@ time T", and the ranking spec (NFR-4) requires each output to state it.
 | Wallet PNL → position | one wallet row to one or more positions | the totals add up the wallet's positions (FR-14) |
 | Wallet PNL → wallet metrics | one to zero or one | metrics are built for ranked wallets (ranking FR-11) |
 
-## 4. SonarX source tables: pending
+## 4. SonarX source tables: inferred until checked
 
 | Drawn as | What our specs need from it | Status |
 |---|---|---|
-| SonarX trades (inferred) | wallet, market, outcome token, buy or sell, price per share, shares, chain order (block, then position in block) and time | **pending**: Console access received, columns not checked yet |
-| SonarX resolutions (inferred) | resolved outcome, payout per share, resolution time | **pending**: same |
+| SonarX trades (inferred) | wallet, market, outcome token, buy or sell, price per share, shares, chain order (block, then position in block) and time | inferred: Console access received Nov 19, 2026; columns to be checked in spring Objective 1.1 |
+| SonarX resolutions (inferred) | resolved outcome, payout per share, resolution time | inferred: same as trades |
 
 The column names in these two boxes are the *ideas* the specs use, not real
 SonarX column names. Which SonarX table and column holds each field is the job
@@ -70,7 +70,7 @@ and to note the document and date. That check is **not done yet**:
 
 | SonarX schema source | Access received on | Checked against Figure 1 on |
 |---|---|---|
-| SonarX Console: Data Catalog and Data Dictionary | 2026-11-19 | not checked yet |
+| SonarX Console: Data Catalog and Data Dictionary | 2026-11-19 | scheduled for spring week 1 (Objective 1.1) |
 
 After the check, put its date in the last column, rename the two boxes and
 their columns to match, and remove "inferred" from Figure 1 in the same pull request.
@@ -82,8 +82,7 @@ review, since the data model will outlast the sprint.
 
 - **Rows are keyed by `as_of_time`**, so running again for another T does not
   overwrite the first run.
-- **Per position PNL is stored on `POSITION`.** `data-flow.md` (#58, still on
-  its own branch) says the PNL store holds PNL per position and per wallet, so
+- **Per position PNL is stored on `POSITION`.** `data-flow.md` (#58) says the PNL store holds PNL per position and per wallet, so
   one of the two documents will change.
 - **Rank, ROI and amount spent live in `WALLET_METRICS`** rather than a
   separate ranking table.
