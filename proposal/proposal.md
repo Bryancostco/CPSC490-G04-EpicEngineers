@@ -661,7 +661,7 @@ The dashboard question list, [`docs/specs/dashboard-questions.md`](../docs/specs
 
 **1. Purpose**
 
-This document lists the questions clients want the PNL dashboard to answer. For each question it names the data that answers it and the dashboard page that presents it. No interface design is merged until the mentor has approved this list (see Section 6).
+This document lists the questions that SonarX clients want the PNL dashboard to answer. It also explains what data is needed for each question and which dashboard page will display the results. We agreed that no interface design would be merged until our mentor had reviewed and approved the list (see Section 6).
 
 **2. Dashboard pages**
 
@@ -706,7 +706,7 @@ Still to settle (not answered on November 5):
 
 **5. Non-functional requirement**
 
-Main views (P1 to P4) should load in under 3 seconds on the demo data, per mentor guidance and Objective 3.4 (#37). Questions that require heavy aggregation (Q1, Q3) may need precomputed tables.
+The main dashboard views (P1 to P4) must load in under 3 seconds using the demo data, following our mentor's guidance and Objective 3.4 (#37). The data needed for questions involving heavier calculations (Q1 and Q3) is now precomputed, meaning the dashboard does not have to run those calculations every time a client opens a page.
 
 **6. Approval**
 
@@ -1333,12 +1333,12 @@ Epic: #33 · Stories: #34, #35, #36
 
 ### Dashboard page flow
 
-Figure 8 shows how a SonarX client moves between dashboard pages. Each page answers questions in `docs/specs/dashboard-questions.md`.
+The figure below shows how a SonarX client moves between the dashboard pages. Each page is designed to answer the questions listed in docs/specs/dashboard-questions.md.
 
 ![Page flow diagram with two pages. A client opens the leaderboard, clicks a trader to reach the wallet lookup page, or enters a wallet address to reach it directly, and can return to the leaderboard.](../docs/design/dashboard-flow.png)\
 *Figure 8 — Page flow. How does a client get from the top traders to the details of one wallet? Source: `dashboard-flow.mmd`.*
 
-Figure 8 is a dashboard organized around two entry points that both lead to a single wallet lookup page. When a client opens the dashboard, they can either land on the leaderboard page or enter a wallet address directly. The leaderboard page shows the top traders and lets the client change the time window, apply filters, or re-sort the list without leaving the page. Selecting a trader from the leaderboard opens the wallet lookup page for that trader, and entering a wallet address takes the client to the same page. The wallet lookup page shows the wallet’s open and closed positions, its realized and unrealized PNL, and its trading behaviors. From there, the client can return to the leaderboard to keep browsing. This flow keeps navigation shallow, since every page is at most one step from the others, and supports both discovery of top traders and lookup of a specific wallet (#97).
+The dashboard gives clients two ways to get started, and both lead to the wallet lookup page. When opening the dashboard, clients can either start on the leaderboard or enter a wallet address directly. On the leaderboard, they can browse the top traders, switch between time windows, apply filters and sort the results without leaving the page. Clicking on a trader takes them to that wallet's lookup page, while entering an address takes them to the same place. The wallet lookup page gives clients more information about a wallet, including its open and closed positions, realized and unrealized PNL, and trading behavior. From there, they can return to the leaderboard and continue looking at other traders. This keeps the dashboard easy to navigate while allowing clients to either discover top traders or look up a specific wallet. (#97)
 
 **Pages and the questions they answer**
 
@@ -1359,13 +1359,7 @@ Epic: #33 · Stories: #35, #36, #37 · Feature: #96
 
 Owner: Leila De Belen · Sprint: 3 · Status: draft
 
-*What SonarX clients see and do in the dashboard: which pages exist, what each
-page shows, how the leaderboard is sorted and filtered, and how fast pages
-must load. The leaderboard and wallet lookup pages are built and tested
-against this document. It answers the client questions approved by our SonarX
-mentor in `docs/specs/dashboard-questions.md` (#95), referred to below as DQ1
-to DQ8 so they are not confused with this document's open questions (OQ).*
-
+This document explains what SonarX clients can see and do in the dashboard. It covers the available pages, the information they display, how clients can sort and filter the leaderboard, and how quickly each page needs to load. Both the leaderboard and wallet lookup pages have been built and tested using these requirements. The dashboard also follows the questions approved by our SonarX mentor in docs/specs/dashboard-questions.md (#95). We refer to these questions as DQ1 to DQ8 below to keep them separate from the open questions (OQ) in this document.
 **Scope**
 
 **In scope.** The two pages in Goal 3 and the flow between them, as drawn in
@@ -1379,16 +1373,14 @@ to DQ8 so they are not confused with this document's open questions (OQ).*
 - Two ways into P2: clicking a trader on P1, or entering a wallet address.
 - A load time under 3 seconds for every page on our demo data (Objective 3.4,
   #37).
+  
+**Out of scope.** The dashboard does not currently include P3 Markets and Strategies or P4 Early Movers from the question list (DQ2, DQ3 and DQ8). These features are not covered by any Goal 3 objective, page flow or data flow. OQ-1 asks our mentor whether they should be included in a later phase. The following topics are also outside the scope of this document:
 
-**Out of scope.** P3 Markets and Strategies and P4 Early Movers in the
-question list (DQ2, DQ3, DQ8). No Goal 3 objective, page flow or data flow
-covers them, and OQ-1 asks our mentor whether they are deferred. How PNL is
-calculated (`docs/specs/pnl-calculation.md`, #55). How traders are ranked and
-how ROI, win rate and the other metrics are computed
-(`docs/specs/trader-ranking.md`, #54). Which tables and columns hold the data
-(`docs/specs/data-sources.md`, #25). Linking proxy wallets to owner (EOA)
-wallets, which is Phase 2. Real time data.
-
+* How PNL is calculated (docs/specs/pnl-calculation.md, #55).
+* How traders are ranked and how ROI, win rate and other metrics are calculated (docs/specs/trader-ranking.md, #54).
+* Which tables and columns store the data (docs/specs/data-sources.md, #25).
+* Connecting proxy wallets to their owner (EOA) wallets, which is planned for Phase 2.
+* Real-time data.
 **Pages**
 
 | Page | What it shows | Ways to reach it | Answers |
@@ -1398,11 +1390,7 @@ wallets, which is Phase 2. Real time data.
 
 **Functional requirements**
 
-Written in EARS form ("when a trigger happens, the system shall respond") so each
-one becomes a test almost verbatim. Terms such as position, realized PNL and
-unrealized PNL mean what `docs/specs/pnl-calculation.md` defines; ROI, win
-rate, the rankings and the other metrics mean what
-`docs/specs/trader-ranking.md` defines.
+The requirements are written in EARS format, which describes how the system should respond when something happens or a certain condition is met. This makes it easier to turn each requirement into a test. Terms such as position, realized PNL and unrealized PNL follow the definitions in docs/specs/pnl-calculation.md, while ROI, win rate, rankings and the other trading metrics follow the definitions in docs/specs/trader-ranking.md.
 
 | ID | Requirement | Story |
 |---|---|---|
@@ -1613,13 +1601,19 @@ Objective 2.3 involves comparing the top 100 wallets to all the other wallets. T
 
 #### Goal 3: the client facing dashboard
 
-Objective 3.1 comes before any part of the dashboard is built. Leila De Belen drafted the list of questions SonarX clients want the dashboard to answer, starting from the questions our mentor sent on October 20, and our mentor approved it on November 5, 2026. [[feature:#95]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/95 "Dashboard client question list") [[task:#123]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/123 "Draft docs/specs/dashboard-questions.md from Erel's starting client questions") [[task:#124]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/124 "Get the dashboard question list approved by Erel")
+**Objective 3.1**
 
-Objective 3.2 depends on two documents. The dashboard specification is the third of our specifications, one for each goal, and the dashboard page flow design shows how a user moves between the leaderboard and the wallet lookup page. [[feature:#96]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/96 "Dashboard specification (Goal 3)") [[task:#125]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/125 "Write docs/specs/dashboard.md (scope, requirements, acceptance criteria, open questions)") [[feature:#97]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/97 "Dashboard page flow design") [[task:#60]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/60 "Write docs/design/dashboard-flow.md with the page flow diagram")
+Before starting the dashboard, Leila De Belen put together a list of questions that SonarX clients would want answered. She based it on the questions our mentor sent on October 20, and Erel approved the final list on November 5, 2026. This gave us a clear idea of what clients wanted to see and helped guide the dashboard development. [[feature:#95]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/95 "Dashboard client question list") [[task:#123]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/123 "Draft docs/specs/dashboard-questions.md from Erel's starting client questions") [[task:#124]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/124 "Get the dashboard question list approved by Erel")
 
-Leila De Belen built the leaderboard page in Sprint 4 with FastAPI, the same framework as the results API. It shows the top traders with their realized, unrealized and total PNL and their return on investment, sorts them by total PNL or by return on investment, and offers the time windows the approved question list settled: 7 days, 30 days, 90 days and all time. The page only reads rankings computed ahead of time, and a window with no stored results says so instead of computing one. Until the results API is connected to it, the page runs on the synthetic demo dataset described below. [[feature:#98]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/98 "Leaderboard page") [[task:#126]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/126 "Build the leaderboard table with sorting by total PNL and by ROI") [[task:#127]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/127 "Add the leaderboard filters the approved question list calls for")
+**Objective 3.2**
 
-Objective 3.3 is the wallet lookup page, where a user searches for a wallet and sees its open and closed positions, its realized and unrealized PNL and its behavior metrics. Leila De Belen built it in Sprint 4, next to the leaderboard. A user reaches it by clicking a trader on the leaderboard or by entering an address in the search box on either page; an address that is not a wallet address, or is not in the stored results, keeps the user on the page they were on with a clear message instead of an error. The page lists the wallet's open positions, with their mark price and unrealized PNL, apart from its closed positions, with their realized PNL. It shows the wallet's realized, unrealized and total PNL and its trading behavior: win rate, average entry price, holding period, the counts of open and incomplete positions, and the market categories it traded. A metric with nothing to compute is shown empty, never as zero. Like the leaderboard, the page only reads results computed ahead of time, and until the results API is connected to it, it runs on the same synthetic demo dataset. [[feature:#99]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/99 "Wallet lookup page") [[task:#128]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/128 "Build wallet search and the open and closed positions table") [[task:#129]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/129 "Show the wallet's realized and unrealized PNL and behavior metrics")
+We used two documents to plan the dashboard. The dashboard specification explains what each page needs to show and how it should work, while the dashboard page flow design shows how clients move between the leaderboard and wallet lookup pages. These documents helped us plan the layout and make sure the dashboard covered the questions our mentor had approved. [[feature:#96]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/96 "Dashboard specification (Goal 3)") [[task:#125]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/125 "Write docs/specs/dashboard.md (scope, requirements, acceptance criteria, open questions)") [[feature:#97]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/97 "Dashboard page flow design") [[task:#60]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/60 "Write docs/design/dashboard-flow.md with the page flow diagram")
+Leila De Belen built the leaderboard page during Sprint 4 using FastAPI, the same framework chosen for the results API. The page shows the top traders along with their realized, unrealized and total PNL, ROI and win rate. Clients can sort the results by any column, switch between the 7-day, 30-day, 90-day and all-time views, and filter traders based on their minimum number of trades. Each wallet also links to its own lookup page. The leaderboard uses rankings that have already been calculated, so changing the time window or sorting the results does not require running the pipeline again. If there are no stored results for a selected time window, the page displays a message instead. For now, the leaderboard uses our synthetic demo dataset until it is connected to the results API. [[feature:#98]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/98 "Leaderboard page") [[task:#126]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/126 "Build the leaderboard table with sorting by total PNL and by ROI") [[task:#127]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/127 "Add the leaderboard filters the approved question list calls for") [[story:#35]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/35 "Objective 3.2: Create a leaderboard page to display the top traders and allow filtering and sorting of these traders")
+**Objective 3.3**
+
+The wallet lookup page lets clients search for a wallet and see more information about its trading activity. Leila De Belen built it during Sprint 4 alongside the leaderboard. Clients can open the page by clicking a trader on the leaderboard or entering a wallet address into the search box on either page. If the address is invalid or does not exist in the stored results, the page displays a clear message instead of an error.
+
+The page separates open and closed positions so clients can see the difference between a wallet's current and past trades. Open positions show their mark price and unrealized PNL, while closed positions show their realized PNL. The page also displays the wallet's realized, unrealized and total PNL, along with other trading metrics such as win rate, average entry price, holding period, the number of open and incomplete positions, and the market categories it has traded. If there is not enough information to calculate a metric, the page leaves it empty instead of showing zero. Like the leaderboard, the wallet lookup page uses results that have already been calculated and currently runs on the same synthetic demo dataset until the results API is connected. [[feature:#99]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/99 "Wallet lookup page") [[task:#128]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/128 "Build wallet search and the open and closed positions table") [[task:#129]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/129 "Show the wallet's realized and unrealized PNL and behavior metrics")
 
 Kyle Quach built the results API in Sprint 4 with FastAPI, the same framework as the pages. It serves the PNL and ROI leaderboards at `/rankings/pnl` and `/rankings/roi` and one wallet's summary at `/wallets/{address}`, and answers a wallet it has no results for with not found. It reads only from the SQLite results file, where each pipeline run is written as one snapshot and only the latest published snapshot is served, so no request recomputes PNL. Connecting the two pages to it is the next step; until then they show the demo wallets. [[feature:#100]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/100 "Results API that serves the dashboard pages") [[task:#130]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/130 "Serve leaderboard and wallet results from precomputed tables")
 
@@ -1627,7 +1621,7 @@ Objective 3.4 ensures that all pages are under 3 seconds using the demo data. Pa
 
 The demo data those load times are measured on is a synthetic dataset that Justin Cox built because SonarX's Polymarket tables are not yet mapped to the fields our specifications need. It holds 151 made up wallets and about 6,600 trades across 40 markets over the last 12 months, including wallet W from the worked example, enough wallets for a full top 100 on both leaderboards, at least one wallet that fails each activity threshold, open positions and incomplete wallets. It is generated from a fixed seed so it is the same on every run, runs through the pipeline into the SQLite results file, and is not Polymarket data. Its size is our proposed answer to the dashboard specification's open question about demo data size, not a settled one. [[task:#196]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/196 "Build a fake demo dataset of trades and resolutions for the Tuesday dashboard demo")
 
-Once that dataset was merged, Leila De Belen ran both dashboard pages on it. When the dashboard starts, the pipeline runs once for each of the four windows on the trades inside that window, so the leaderboard shows a full top 100 in every window and every ranked wallet's page shows its positions and trading behavior. A test checks that each window's rankings on the page equal the pipeline command's output for the same trades and as of time, and the five worked example wallets can still be shown on their own. Every wallet and trade the pages show is invented, so they show no SonarX data yet. [[task:#200]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/200 "Run the dashboard pages on the synthetic demo dataset")
+After the synthetic dataset was merged, Leila De Belen ran both dashboard pages using the new data. When the dashboard starts, the pipeline runs once for each of the four time windows using the trades from that period. This gives the leaderboard a top 100 for every window, and each ranked wallet has its own page showing its positions and trading activity. We also added a test to make sure the rankings shown on the dashboard match the pipeline's output when using the same trades and reference time. The five worked example wallets can also still be viewed separately. One thing we noticed was that the ROI rankings are empty for the 7-day, 30-day and 90-day windows because not enough wallets meet the minimum activity requirements during those periods. All the wallets and trades in the demo dataset are made up, so the dashboard does not display any actual SonarX data yet. [[task:#200]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/200 "Run the dashboard pages on the synthetic demo dataset")
 
 Objective 3.5 closes the semester's work with a demonstration to SonarX. Bryan Orozco runs the demo, records the feedback in a meeting issue, and files an issue for each change SonarX asks for. [[feature:#102]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/102 "SonarX dashboard demo and feedback") [[task:#133]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/133 "Run the dashboard demo with SonarX and record their feedback in a meeting issue") [[task:#134]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/134 "File an issue for each change SonarX asks for")
 
