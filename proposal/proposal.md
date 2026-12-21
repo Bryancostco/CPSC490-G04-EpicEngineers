@@ -1382,7 +1382,7 @@ This document explains what SonarX clients can see and do in the dashboard. It c
 * Which tables and columns store the data (docs/specs/data-sources.md, #25).
 * Connecting proxy wallets to their owner (EOA) wallets, which is planned for Phase 2.
 * Real-time data.
-* 
+
 **Pages**
 
 | Page | What it shows | Ways to reach it | Answers |
