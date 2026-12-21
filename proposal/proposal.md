@@ -1360,6 +1360,7 @@ Epic: #33 · Stories: #35, #36, #37 · Feature: #96
 Owner: Leila De Belen · Sprint: 3 · Status: draft
 
 This document explains what SonarX clients can see and do in the dashboard. It covers the available pages, the information they display, how clients can sort and filter the leaderboard, and how quickly each page needs to load. Both the leaderboard and wallet lookup pages have been built and tested using these requirements. The dashboard also follows the questions approved by our SonarX mentor in docs/specs/dashboard-questions.md (#95). We refer to these questions as DQ1 to DQ8 below to keep them separate from the open questions (OQ) in this document.
+
 **Scope**
 
 **In scope.** The two pages in Goal 3 and the flow between them, as drawn in
@@ -1381,6 +1382,7 @@ This document explains what SonarX clients can see and do in the dashboard. It c
 * Which tables and columns store the data (docs/specs/data-sources.md, #25).
 * Connecting proxy wallets to their owner (EOA) wallets, which is planned for Phase 2.
 * Real-time data.
+* 
 **Pages**
 
 | Page | What it shows | Ways to reach it | Answers |
@@ -1608,7 +1610,9 @@ Before starting the dashboard, Leila De Belen put together a list of questions t
 **Objective 3.2**
 
 We used two documents to plan the dashboard. The dashboard specification explains what each page needs to show and how it should work, while the dashboard page flow design shows how clients move between the leaderboard and wallet lookup pages. These documents helped us plan the layout and make sure the dashboard covered the questions our mentor had approved. [[feature:#96]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/96 "Dashboard specification (Goal 3)") [[task:#125]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/125 "Write docs/specs/dashboard.md (scope, requirements, acceptance criteria, open questions)") [[feature:#97]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/97 "Dashboard page flow design") [[task:#60]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/60 "Write docs/design/dashboard-flow.md with the page flow diagram")
+
 Leila De Belen built the leaderboard page during Sprint 4 using FastAPI, the same framework chosen for the results API. The page shows the top traders along with their realized, unrealized and total PNL, ROI and win rate. Clients can sort the results by any column, switch between the 7-day, 30-day, 90-day and all-time views, and filter traders based on their minimum number of trades. Each wallet also links to its own lookup page. The leaderboard uses rankings that have already been calculated, so changing the time window or sorting the results does not require running the pipeline again. If there are no stored results for a selected time window, the page displays a message instead. For now, the leaderboard uses our synthetic demo dataset until it is connected to the results API. [[feature:#98]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/98 "Leaderboard page") [[task:#126]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/126 "Build the leaderboard table with sorting by total PNL and by ROI") [[task:#127]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/127 "Add the leaderboard filters the approved question list calls for") [[story:#35]](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/35 "Objective 3.2: Create a leaderboard page to display the top traders and allow filtering and sorting of these traders")
+
 **Objective 3.3**
 
 The wallet lookup page lets clients search for a wallet and see more information about its trading activity. Leila De Belen built it during Sprint 4 alongside the leaderboard. Clients can open the page by clicking a trader on the leaderboard or entering a wallet address into the search box on either page. If the address is invalid or does not exist in the stored results, the page displays a clear message instead of an error.
