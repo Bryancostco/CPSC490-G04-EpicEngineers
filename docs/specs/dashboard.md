@@ -4,12 +4,7 @@
 
 > Owner: Leila De Belen · Sprint: 3 · Status: draft
 
-*What SonarX clients see and do in the dashboard: which pages exist, what each
-page shows, how the leaderboard is sorted and filtered, and how fast pages
-must load. The leaderboard and wallet lookup pages are built and tested
-against this document. It answers the client questions approved by our SonarX
-mentor in `docs/specs/dashboard-questions.md` (#95), referred to below as DQ1
-to DQ8 so they are not confused with this document's open questions (OQ).*
+*This document explains what SonarX clients can see and do in the dashboard. It covers the available pages, the information they display, how clients can sort and filter the leaderboard, and how quickly each page needs to load. Both the leaderboard and wallet lookup pages have been built and tested using these requirements. The dashboard also follows the questions approved by our SonarX mentor in docs/specs/dashboard-questions.md (#95). We refer to these questions as DQ1 to DQ8 below to keep them separate from the open questions (OQ) in this document.*
 
 ## Scope
 
@@ -25,15 +20,14 @@ to DQ8 so they are not confused with this document's open questions (OQ).*
 - A load time under 3 seconds for every page on our demo data (Objective 3.4,
   #37).
 
-**Out of scope.** P3 Markets and Strategies and P4 Early Movers in the
-question list (DQ2, DQ3, DQ8). No Goal 3 objective, page flow or data flow
-covers them, and OQ-1 asks our mentor whether they are deferred. How PNL is
-calculated (`docs/specs/pnl-calculation.md`, #55). How traders are ranked and
-how ROI, win rate and the other metrics are computed
-(`docs/specs/trader-ranking.md`, #54). Which tables and columns hold the data
-(`docs/specs/data-sources.md`, #25). Linking proxy wallets to owner (EOA)
-wallets, which is Phase 2. Real time data.
+**Out of scope.** The dashboard does not currently include P3 Markets and Strategies or P4 Early Movers from the question list (DQ2, DQ3 and DQ8). These features are not covered by any Goal 3 objective, page flow or data flow. OQ-1 asks our mentor whether they should be included in a later phase. The following topics are also outside the scope of this document:
 
+* How PNL is calculated (docs/specs/pnl-calculation.md, #55).
+* How traders are ranked and how ROI, win rate and other metrics are calculated (docs/specs/trader-ranking.md, #54).
+* Which tables and columns store the data (docs/specs/data-sources.md, #25).
+* Connecting proxy wallets to their owner (EOA) wallets, which is planned for Phase 2.
+* Real-time data.
+* 
 ## Pages
 
 | Page | What it shows | Ways to reach it | Answers |
@@ -43,11 +37,7 @@ wallets, which is Phase 2. Real time data.
 
 ## Functional requirements
 
-Written in EARS form ("when a trigger happens, the system shall respond") so each
-one becomes a test almost verbatim. Terms such as position, realized PNL and
-unrealized PNL mean what `docs/specs/pnl-calculation.md` defines; ROI, win
-rate, the rankings and the other metrics mean what
-`docs/specs/trader-ranking.md` defines.
+The requirements are written in EARS format, which describes how the system should respond when something happens or a certain condition is met. This makes it easier to turn each requirement into a test. Terms such as position, realized PNL and unrealized PNL follow the definitions in docs/specs/pnl-calculation.md, while ROI, win rate, rankings and the other trading metrics follow the definitions in docs/specs/trader-ranking.md.
 
 | ID | Requirement | Story |
 |---|---|---|
