@@ -73,7 +73,7 @@ named here and not drawn.
 - **Failures and retries**, such as a query that fails or a write that does not go through. No behavior has been decided.
 - **What happens when the same T is run again.** A second run publishes a new snapshot, and the dashboard reads the newest one, so it adds rather than overwrites (#177).
 - **Ranking and trading metrics (step 5, #54), and serving the dashboard (step 6, #33).** Both happen after the pipeline run covered in this document.
-- **Storage technology and the stack.** These decisions are being handled in #52.
+- **Storage technology and the stack.** Python outside of Snowflake.
 - **Events other than buys and sells** (splits, merges, redemptions, transfers). This is still an open question under Q4 of the specification.
 - **Phase 2:** linking proxy wallets to their owner wallets and supporting real-time data.
 
