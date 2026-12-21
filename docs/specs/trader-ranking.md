@@ -62,7 +62,7 @@ The table below introduces the new terms used throughout this document and expla
 | Eligible wallet | A wallet that meets all the minimum activity requirements (FR-6). Only eligible wallets are included in the ROI ranking. |
 | Ranked wallet | A wallet that appears in the top N of either the PNL or ROI ranking. Trading metrics are calculated for every ranked wallet (FR-11). |
 | Winning position | A closed position with a realized PNL greater than zero. |
-| Entry price | The price paid per share when buying. Each share is priced between 0.00 and 1.00, reflecting the market's estimated probability of that outcome [1]. |
+| Entry price | The price paid per share when buying. Each share is priced between 0.00 and 1.00, reflecting the market's estimated probability of that outcome [3]. |
 | Category | A label used to group markets by topic, taken from the market data (Q3 asks where this information comes from). |
 | Holding period | The amount of time, in days, between a position's first buy and when it is closed. |
 
@@ -111,7 +111,7 @@ time are partly unknown when the window starts after the wallet began
 trading, the same reason position spec FR-5 flags them. Q1 asks whether
 incomplete wallets should be ranked at all.
 
-R-14 will always produce a value between 0 and 1 because every share is priced between 0.00 and 1.00. This price represents the market's estimated probability of an outcome [1]. In other words, the average entry price shows the average probability assigned to the outcomes the wallet bought, weighted by the number of shares purchased.
+R-14 will always produce a value between 0 and 1 because every share is priced between 0.00 and 1.00. This price represents the market's estimated probability of an outcome [3]. In other words, the average entry price shows the average probability assigned to the outcomes the wallet bought, weighted by the number of shares purchased.
 
 FR-18 is important because an empty value and a 0% win rate mean two different things. An empty win rate means there were no closed positions to calculate it from, while a 0% win rate means the wallet had closed positions but none of them were profitable.
 
@@ -201,5 +201,5 @@ If M1 had not resolved by T and its latest YES price was 0.55, position A would 
 
 ## Sources
 
-[1] Polymarket. Polymarket 101. Polymarket Documentation.
+[3] Polymarket. Polymarket 101. Polymarket Documentation.
 https://docs.polymarket.com/polymarket-101 (accessed Oct. 26, 2026).
