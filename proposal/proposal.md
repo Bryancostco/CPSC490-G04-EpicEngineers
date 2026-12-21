@@ -627,7 +627,7 @@ The data source specification ([`docs/specs/data-sources.md`](../docs/specs/data
 Epic: #24 · Stories: #25 · Feature: #83 · Task: #104
 Owner: Justin Cox · Sprint: 4 · Status: draft; SonarX table and column names not yet checked (#103)
 
-This covers how the pipeline gets data from SonarX's Snowflake database including the time window, format and what needs to be checked before position matching can start. This is the first step in the pipeline. The PNL and ranking specs cover what the pipeline needs to do with that data and the requirements for the tables and columns.
+This covers how the pipeline gets data from SonarX's Snowflake database including the time window, format and what needs to be checked before position matching can start. This is the first step in the pipeline. The PNL and ranking requirements leave the question of which SonarX tables and columns contain each field in this document.
 
 The objective it serves, quoted from proposal §2:
 
@@ -640,6 +640,7 @@ period agreed upon with SonarX.
 **In scope:** We pull SonarX's Polygon data for Polymarket trades and market resolutions at a specific point in time T. The time window covers the 12 months leading up to T. Our mentor set this window for Phase 1 on Oct 20, 2026 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)) but we can expand it later. Trades are pulled using the proxy wallet which is the wallet that holds a user's shares on chain. This document covers the two queries we run, what data they return, how the rows are ordered and what checks we perform on each row.
 
 **Out of scope:** Matching a proxy wallet to its owner (EOA) wallet is part of Phase 2. We also aren't covering real-time data or the current price of open positions. The current price is still an open question under Q3 in `pnl-calculation.md`. What happens to the rows after extraction is covered in `pnl-calculation.md` (#26, #27) and `trader-ranking.md` (#54). We only read from SonarX and do not write anything back to its database.
+
 **Definitions**
 
 | Term | Meaning in this project |
@@ -1074,7 +1075,7 @@ Specifications: [`../specs/pnl-calculation.md`](../docs/specs/pnl-calculation.md
 
 *This section covers what the PNL pipeline gets from SonarX and how we use that data to build our own tables. It focuses on the four main tables: positions, lots, wallet PNL and wallet metrics.*
 
-**Heads up: we don't have the SonarX tables yet.** We haven't received Snowflake access yet so the two SonarX tables in Figure 4 are based on what we think we need from them. Their names, columns and keys are still guesses for now which is why they're marked inferred. The four tables on our side come straight from the two specifications and don't depend on how SonarX names or structures its data.
+**Heads up: we don't have the SonarX tables yet.** We have had access to SonarX’s Console since November 19, 2026. However, we have not compared the SonarX tables to our requirements. For this reason, the two SonarX tables in Figure 4 are based on our interpretation of what we need from the tables. Their names, columns and keys are still guesses for now which is why they're marked inferred. The four tables on our side come straight from the two specifications and don't depend on how SonarX names or structures its data.
 
 **1. The picture**
 
@@ -1085,7 +1086,7 @@ Figure 4 shows how all the tables fit together. The pipeline pulls trades and ma
 
 Comments on our columns point to the requirements that need them. FR numbers refer to the position spec unless marked "ranking".
 
-Figure 4 starts with the two types of data we get from SonarX: the trades each wallet makes and the results of the markets those trades belong to. We haven't received SonarX's Snowflake access yet so those two boxes are based on what we think the pipeline needs and are marked inferred. We use the trades to build a position for each wallet, market and outcome (YES or NO) then create a lot for each buy so sales can be matched against the oldest purchase first. A position closes when the market resolves or when the wallet runs out of shares and each position keeps track of its own PNL.
+Figure 4 starts with the two types of data we get from SonarX: the trades each wallet makes and the results of the markets those trades belong to. These two boxes have also not been compared to the tables in SonarX’s Console. Therefore, they represent what the pipeline needs based on what we think is needed and are inferred. We use the trades to build a position for each wallet, market and outcome (YES or NO) then create a lot for each buy so sales can be matched against the oldest purchase first. A position closes when the market resolves or when the wallet runs out of shares and each position keeps track of its own PNL.
 
 The wallet PNL table adds up all of a wallet's positions into one total. The wallet metrics table stores the numbers we use to rank and describe traders like ROI, win rate and average entry price. The tables we create come directly from requirements in the PNL and ranking specs. We left out anything that hasn't been decided yet such as tracking exactly which lots each sale uses up. Those details are covered in the design document. Once we receive SonarX's schema documents we'll check the two source tables against them and record which document and date we used.
 

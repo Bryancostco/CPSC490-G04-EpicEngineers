@@ -3,7 +3,7 @@
 > Epic: #24 · Stories: #25 · Feature: #83 · Task: #104
 > Owner: Justin Cox · Sprint: 4 · Status: draft; SonarX table and column names not yet checked (#103)
 
-This covers how the pipeline gets data from SonarX's Snowflake database including the time window, format and what needs to be checked before position matching can start. This is the first step in the pipeline. The PNL and ranking specs cover what the pipeline needs to do with that data and the requirements for the tables and columns.
+This covers how the pipeline gets data from SonarX's Snowflake database including the time window, format and what needs to be checked before position matching can start. This is the first step in the pipeline. The PNL and ranking requirements leave the question of which SonarX tables and columns contain each field in this document.
 
 The objective it serves, quoted from proposal §2:
 
@@ -16,6 +16,7 @@ The objective it serves, quoted from proposal §2:
 **In scope:** We pull SonarX's Polygon data for Polymarket trades and market resolutions at a specific point in time T. The time window covers the 12 months leading up to T. Our mentor set this window for Phase 1 on Oct 20, 2026 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)) but we can expand it later. Trades are pulled using the proxy wallet which is the wallet that holds a user's shares on chain. This document covers the two queries we run, what data they return, how the rows are ordered and what checks we perform on each row.
 
 **Out of scope:** Matching a proxy wallet to its owner (EOA) wallet is part of Phase 2. We also aren't covering real-time data or the current price of open positions. The current price is still an open question under Q3 in `pnl-calculation.md`. What happens to the rows after extraction is covered in `pnl-calculation.md` (#26, #27) and `trader-ranking.md` (#54). We only read from SonarX and do not write anything back to its database.
+
 ## Definitions
 
 | Term | Meaning in this project |
