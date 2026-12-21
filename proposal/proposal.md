@@ -1374,7 +1374,7 @@ This document explains what SonarX clients can see and do in the dashboard. It c
 - Two ways into P2: clicking a trader on P1, or entering a wallet address.
 - A load time under 3 seconds for every page on our demo data (Objective 3.4,
   #37).
-  
+
 **Out of scope.** The dashboard does not currently include P3 Markets and Strategies or P4 Early Movers from the question list (DQ2, DQ3 and DQ8). These features are not covered by any Goal 3 objective, page flow or data flow. OQ-1 asks our mentor whether they should be included in a later phase. The following topics are also outside the scope of this document:
 
 * How PNL is calculated (docs/specs/pnl-calculation.md, #55).
