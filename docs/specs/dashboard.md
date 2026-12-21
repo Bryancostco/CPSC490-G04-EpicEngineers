@@ -4,7 +4,7 @@
 
 > Owner: Leila De Belen · Sprint: 3 · Status: draft
 
-*This document explains what SonarX clients can see and do in the dashboard. It covers the available pages, the information they display, how clients can sort and filter the leaderboard, and how quickly each page needs to load. Both the leaderboard and wallet lookup pages have been built and tested using these requirements. The dashboard also follows the questions approved by our SonarX mentor in docs/specs/dashboard-questions.md (#95). We refer to these questions as DQ1 to DQ8 below to keep them separate from the open questions (OQ) in this document.*
+This document explains what SonarX clients can see and do in the dashboard. It covers the available pages, the information they display, how clients can sort and filter the leaderboard, and how quickly each page needs to load. Both the leaderboard and wallet lookup pages have been built and tested using these requirements. The dashboard also follows the questions approved by our SonarX mentor in docs/specs/dashboard-questions.md (#95). We refer to these questions as DQ1 to DQ8 below to keep them separate from the open questions (OQ) in this document.
 
 ## Scope
 
@@ -27,7 +27,7 @@
 * Which tables and columns store the data (docs/specs/data-sources.md, #25).
 * Connecting proxy wallets to their owner (EOA) wallets, which is planned for Phase 2.
 * Real-time data.
-* 
+
 ## Pages
 
 | Page | What it shows | Ways to reach it | Answers |
