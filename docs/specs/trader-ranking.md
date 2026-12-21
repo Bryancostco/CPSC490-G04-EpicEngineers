@@ -112,7 +112,7 @@ time are partly unknown when the window starts after the wallet began
 trading, the same reason position spec FR-5 flags them. Q1 asks whether
 incomplete wallets should be ranked at all.
 
-FR-14 will always produce a value between 0 and 1 because every share is priced between 0.00 and 1.00. This price represents the market's estimated probability of an outcome [3]. Reading the price as a probiblity works because studies show the prediction tends to be accurate [8]. The price reflects a traders beliefs only within a range, not exactly [9] In other words, the average entry price shows the average probability assigned to the outcomes the wallet bought, weighted by the number of shares purchased.
+FR-14 will always produce a value between 0 and 1 because every share is priced between 0.00 and 1.00. This price represents the market's estimated probability of an outcome [3]. Reading the price as a probability works because studies show the prediction tends to be accurate [8]. The price reflects a trader's beliefs only within a range, not exactly [9]. In other words, the average entry price shows the average probability assigned to the outcomes the wallet bought, weighted by the number of shares purchased.
 
 FR-18 is important because an empty value and a 0% win rate mean two different things. An empty win rate means there were no closed positions to calculate it from, while a 0% win rate means the wallet had closed positions but none of them were profitable.
 
