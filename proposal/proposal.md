@@ -377,13 +377,7 @@ The trader ranking and behavior specification, [`docs/specs/trader-ranking.md`](
 Epic: #29 · Stories: #30, #31 · Task: #54
 Owner: Justin Cox · Sprint: 2 · Status: draft
 
-*How the system ranks proxy wallets by profitability and describes how each
-ranked wallet trades. It takes the per position results of the position
-matching and PNL specification (#55, "the position spec") and turns them into
-two rankings (#30) and four trading behavior metrics (#31). The prototype
-code for #30 and #31 is tested against this document, and the validation in
-#28 checks it. The rules and definitions here are written by the team for this
-project; they are not copied from an outside standard.*
+*This document explains how the system ranks proxy wallets based on profitability and describes their trading behavior. It uses the results from the position matching and PNL specification (#55) to create two rankings (#30) and four metrics (#31) that show how each wallet trades. The team defined these rules and metrics specifically for this project.*
 
 The two objectives it serves, quoted from proposal §2:
 
@@ -396,19 +390,13 @@ position holding period.
 
 **Scope**
 
-**In scope.** Proxy wallets only (Phase 1). The same 12 month window as the
-position spec, set by our mentor on Oct 20, 2026
-([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)).
-Wallet total PNL, return on investment (ROI), the minimum activity rule, two
-rankings (one by total PNL and one by ROI) with a written tie break for each,
-and the four metrics: win rate, average entry price, market categories
-traded, and position holding period.
+**In scope.** Phase 1 focuses only on proxy wallets and uses the same 12-month time period as the position specification, which was set by our mentor on October 20, 2026 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)).
 
-**Out of scope.** How positions, lots and PNL are computed, which belongs to
-the position spec (#55). Linking proxy wallets to their owner (EOA) wallets,
-which is Phase 2 and future work. Real time data. Which tables and columns
-hold each field, which belongs to `docs/specs/data-sources.md` (#25). How the
-dashboard shows the rankings or the metrics (#33).
+The document defines how to calculate each wallet's total PNL and return on investment (ROI), along with the minimum activity required to be included. It also explains two rankings: one based on total PNL and another based on ROI, including how ties are handled. Finally, it defines four metrics used to describe trading behavior: win rate, average entry price, market categories traded, and how long positions are held.
+
+**Out of scope.** This document does not cover how positions, lots, or PNL are calculated, since those are explained in the position specification (#55). It also does not cover linking proxy wallets to their owner (EOA) wallets, which is planned for Phase 2. Real-time data is also outside the scope of this document.
+
+The document does not specify which database tables or columns store each piece of information, as that is covered in docs/specs/data-sources.md (#25). Finally, it does not explain how the dashboard displays the rankings or metrics, which is covered in #33.
 
 ***Pipeline steps***
 
@@ -431,9 +419,9 @@ recompute PNL.
 
 **Definitions**
 
-Terms the position spec already defines (proxy wallet, outcome token, trade,
-position, lot, closed and open, as of time T, realized PNL, unrealized PNL)
-keep the same meaning here. The terms below are new.
+The terms already defined in the position specification, such as proxy wallet, outcome token, trade, position, lot, closed and open, realized PNL, and unrealized PNL, keep the same meaning in this document.
+
+The table below introduces the new terms used throughout this document and explains what each one means in the context of this project.
 
 | Term | Meaning in this project |
 |---|---|
@@ -466,9 +454,7 @@ Starting values, kept in configuration and printed with every ranking
 
 **Functional requirements**
 
-Written in EARS form ("when a trigger happens, the system shall respond") so each
-one becomes a test almost verbatim. FR-1 to FR-10 serve #30 and FR-11 to FR-18
-serve #31.
+The following values are the initial thresholds used by the system. They are stored in the configuration and displayed alongside every ranking (FR-9). These values may change after our mentor reviews and confirms them in Q2.
 
 | ID | Requirement | Story |
 |---|---|---|
@@ -500,18 +486,13 @@ time are partly unknown when the window starts after the wallet began
 trading, the same reason position spec FR-5 flags them. Q1 asks whether
 incomplete wallets should be ranked at all.
 
-FR-14 always gives a number between 0 and 1, because every share is priced
-between 0.00 and 1.00 and the price reflects the market's belief in the
-probability of the outcome [3]. Studies conducted on prediction markets indicate that interpreting the price as a probability is appropriate because the predictions in these markets tend to be quite accurate [8]. A price will represent the mean of users’ beliefs only in a range, and not absolutely [9]. Read that way, it is the average probability the
-market gave the outcomes the wallet bought, weighted by shares.
+FR-14 will always produce a value between 0 and 1 because every share is priced between 0.00 and 1.00. This price represents the market's estimated probability of an outcome [3]. Reading the price as a probiblity works because studies show the prediction tends to be accurate [8]. The price reflects a traders beliefs only within a range, not exactly [9] In other words, the average entry price shows the average probability assigned to the outcomes the wallet bought, weighted by the number of shares purchased.
 
-FR-18 matters because an empty win rate and a 0% win rate say different
-things: the first means no evidence, the second means every closed position
-lost.
+FR-18 is important because an empty value and a 0% win rate mean two different things. An empty win rate means there were no closed positions to calculate it from, while a 0% win rate means the wallet had closed positions but none of them were profitable.
 
 ***Formulas***
 
-For a wallet, over the window ending at T:
+For each wallet, the system calculates the following values using trades from the 12-month window ending at T:
 
 ```
 total PNL          = Σ over positions (realized PNL + unrealized PNL)
@@ -524,7 +505,7 @@ category share     = amount spent in category ÷ total amount spent
 holding period     = close time − first buy time                    per closed position
 ```
 
-Ranking orders:
+The rankings use the following order to determine each wallet's position. If two wallets have the same value, the next rule is used to break the tie.
 
 ```
 PNL ranking (all wallets)          ROI ranking (eligible wallets only)
@@ -537,10 +518,9 @@ PNL ranking (all wallets)          ROI ranking (eligible wallets only)
 
 ***Worked example, computed by hand***
 
-**Ranking.** Five made up wallets at the same T, with the starting thresholds.
-Wallet W is the one from the position spec's worked example, where M1 has
-resolved YES (total PNL −6.00, total amount spent 70.00 + 50.00 = 120.00,
-4 trades in 2 markets).
+**Ranking.** The example uses five fictional wallets, all evaluated at the same point in time (T) and using the starting thresholds.
+
+Wallet W comes from the worked example in the position specification. In that example, market M1 resolved YES, leaving the wallet with a total PNL of -6.00 and total spending of 120.00 (70.00 + 50.00). It made 4 trades across 2 different markets.
 
 | Wallet | Markets | Trades | Total amount spent | Total PNL | ROI | PNL rank | Eligible | ROI rank |
 |---|---|---|---|---|---|---|---|---|
@@ -550,21 +530,15 @@ resolved YES (total PNL −6.00, total amount spent 70.00 + 50.00 = 120.00,
 | W | 2 | 4 | 120.00 | −6.00 | −5.0% | 4 | no | none |
 | V | 20 | 100 | 8,000.00 | −200.00 | −2.5% | 5 | yes | 3 |
 
-- X and Y tie on total PNL at 1,000.00. FR-5 breaks the tie on ROI:
-  Y at 1,000 ÷ 2,000 = 50.0% beats X at 1,000 ÷ 5,000 = 20.0%.
-- Z has the highest ROI of all five, but fails all three thresholds
-  (3 < 10 markets, 8 < 30 trades, 400 < 1,000 spent), so FR-6 keeps it out of
-  the ROI ranking. It still ranks 3rd on total PNL, because FR-4 is not
-  filtered. W fails the same way.
-- W, at −6.00, ranks above V at −200.00 on total PNL, because a smaller loss
-  is a higher number.
+- X and Y both have a total PNL of 1,000.00, so FR-5 uses ROI to break the tie. Y comes out ahead with a 50% ROI (1,000 ÷ 2,000), compared to X's 20% ROI (1,000 ÷ 5,000).
 
-**Metrics for wallet W.** From the position spec: position A is YES in M1
-(buys 100 @ 0.40 and 50 @ 0.60, then a sale of 120 @ 0.70), and position B is
-NO in M2 (buy 200 @ 0.25, M2 resolves YES). Added for this example, both
-made up: M1 is in category Politics and M2 in Crypto; A's first buy is on
-2026-01-10 and M1 resolves 2026-03-01; B's buy is on 2026-02-01 and M2
-resolves 2026-02-21; T is 2026-04-01.
+- Z has the highest ROI out of all five wallets, but it doesn't meet any of the three minimum requirements. It only traded in 3 markets instead of 10, made 8 trades instead of 30, and spent 400 instead of the required 1,000. Because of FR-6, Z is left out of the ROI ranking. However, it still places 3rd in the PNL ranking since those minimum requirements don't apply there. W is excluded from the ROI ranking for the same reason.
+
+- W has a PNL of -6.00, which puts it above V at -200.00. Even though both wallets lost money, W had the smaller loss, so it ranks higher.
+
+**Metrics for wallet W.** Position A comes from the position specification and represents a YES position in M1. The wallet bought 100 shares at 0.40 and another 50 shares at 0.60, then sold 120 shares at 0.70. Position B is a NO position in M2, where the wallet bought 200 shares at 0.25 before the market resolved YES.
+
+For this example, we also made up the market categories and dates. M1 falls under Politics, while M2 falls under Crypto. The first buy for position A was on 2026-01-10, and M1 resolved on 2026-03-01. Position B's buy was on 2026-02-01, and M2 resolved on 2026-02-21. The evaluation time (T) is 2026-04-01.
 
 | Metric | Calculation | Result |
 |---|---|---|
@@ -577,11 +551,9 @@ resolves 2026-02-21; T is 2026-04-01.
 | PNL by category | Politics 44.00, Crypto −50.00 | primary: Politics |
 | Holding period | A: 2026-01-10 to 2026-03-01 = 50 days; B: 2026-02-01 to 2026-02-21 = 20 days | average 35, median 35 days |
 
-Cash check on the average entry price: the three buys cost 120.00 for 350
-shares, and 120 ÷ 350 = 0.342857, which rounds to 0.3429.
+The average entry price checks out: the three buys cost 120.00 for a total of 350 shares. Dividing 120 by 350 gives 0.342857, which rounds to 0.3429.
 
-If M1 had not resolved by T (latest YES price 0.55), A would be open
-(position spec FR-10) and the metrics change as follows:
+If M1 had not resolved by T and its latest YES price was 0.55, position A would still be open under position spec FR-10. This would change the metrics as follows:
 
 | Metric | Result | Why |
 |---|---|---|
