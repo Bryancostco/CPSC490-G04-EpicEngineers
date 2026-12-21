@@ -377,13 +377,7 @@ The trader ranking and behavior specification, [`docs/specs/trader-ranking.md`](
 Epic: #29 · Stories: #30, #31 · Task: #54
 Owner: Justin Cox · Sprint: 2 · Status: draft
 
-*How the system ranks proxy wallets by profitability and describes how each
-ranked wallet trades. It takes the per position results of the position
-matching and PNL specification (#55, "the position spec") and turns them into
-two rankings (#30) and four trading behavior metrics (#31). The prototype
-code for #30 and #31 is tested against this document, and the validation in
-#28 checks it. The rules and definitions here are written by the team for this
-project; they are not copied from an outside standard.*
+*This document explains how the system ranks proxy wallets based on profitability and describes their trading behavior. It uses the results from the position matching and PNL specification (#55) to create two rankings (#30) and four metrics (#31) that show how each wallet trades. The team defined these rules and metrics specifically for this project.*
 
 The two objectives it serves, quoted from proposal §2:
 
@@ -396,19 +390,13 @@ position holding period.
 
 **Scope**
 
-**In scope.** Proxy wallets only (Phase 1). The same 12 month window as the
-position spec, set by our mentor on Oct 20, 2026
-([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)).
-Wallet total PNL, return on investment (ROI), the minimum activity rule, two
-rankings (one by total PNL and one by ROI) with a written tie break for each,
-and the four metrics: win rate, average entry price, market categories
-traded, and position holding period.
+**In scope.** Phase 1 focuses only on proxy wallets and uses the same 12-month time period as the position specification, which was set by our mentor on October 20, 2026 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)).
 
-**Out of scope.** How positions, lots and PNL are computed, which belongs to
-the position spec (#55). Linking proxy wallets to their owner (EOA) wallets,
-which is Phase 2 and future work. Real time data. Which tables and columns
-hold each field, which belongs to `docs/specs/data-sources.md` (#25). How the
-dashboard shows the rankings or the metrics (#33).
+The document defines how to calculate each wallet's total PNL and return on investment (ROI), along with the minimum activity required to be included. It also explains two rankings: one based on total PNL and another based on ROI, including how ties are handled. Finally, it defines four metrics used to describe trading behavior: win rate, average entry price, market categories traded, and how long positions are held.
+
+**Out of scope.** This document does not cover how positions, lots, or PNL are calculated, since those are explained in the position specification (#55). It also does not cover linking proxy wallets to their owner (EOA) wallets, which is planned for Phase 2. Real-time data is also outside the scope of this document.
+
+The document does not specify which database tables or columns store each piece of information, as that is covered in docs/specs/data-sources.md (#25). Finally, it does not explain how the dashboard displays the rankings or metrics, which is covered in #33.
 
 ***Pipeline steps***
 
@@ -431,9 +419,9 @@ recompute PNL.
 
 **Definitions**
 
-Terms the position spec already defines (proxy wallet, outcome token, trade,
-position, lot, closed and open, as of time T, realized PNL, unrealized PNL)
-keep the same meaning here. The terms below are new.
+The terms already defined in the position specification, such as proxy wallet, outcome token, trade, position, lot, closed and open, realized PNL, and unrealized PNL, keep the same meaning in this document.
+
+The table below introduces the new terms used throughout this document and explains what each one means in the context of this project.
 
 | Term | Meaning in this project |
 |---|---|
@@ -466,9 +454,7 @@ Starting values, kept in configuration and printed with every ranking
 
 **Functional requirements**
 
-Written in EARS form ("when a trigger happens, the system shall respond") so each
-one becomes a test almost verbatim. FR-1 to FR-10 serve #30 and FR-11 to FR-18
-serve #31.
+The following values are the initial thresholds used by the system. They are stored in the configuration and displayed alongside every ranking (FR-9). These values may change after our mentor reviews and confirms them in Q2.
 
 | ID | Requirement | Story |
 |---|---|---|
@@ -500,18 +486,13 @@ time are partly unknown when the window starts after the wallet began
 trading, the same reason position spec FR-5 flags them. Q1 asks whether
 incomplete wallets should be ranked at all.
 
-FR-14 always gives a number between 0 and 1, because every share is priced
-between 0.00 and 1.00 and the price reflects the market's belief in the
-probability of the outcome [3]. Studies conducted on prediction markets indicate that interpreting the price as a probability is appropriate because the predictions in these markets tend to be quite accurate [8]. A price will represent the mean of users’ beliefs only in a range, and not absolutely [9]. Read that way, it is the average probability the
-market gave the outcomes the wallet bought, weighted by shares.
+FR-14 will always produce a value between 0 and 1 because every share is priced between 0.00 and 1.00. This price represents the market's estimated probability of an outcome [3]. Reading the price as a probability works because studies show the prediction tends to be accurate [8]. The price reflects a trader's beliefs only within a range, not exactly [9]. In other words, the average entry price shows the average probability assigned to the outcomes the wallet bought, weighted by the number of shares purchased.
 
-FR-18 matters because an empty win rate and a 0% win rate say different
-things: the first means no evidence, the second means every closed position
-lost.
+FR-18 is important because an empty value and a 0% win rate mean two different things. An empty win rate means there were no closed positions to calculate it from, while a 0% win rate means the wallet had closed positions but none of them were profitable.
 
 ***Formulas***
 
-For a wallet, over the window ending at T:
+For each wallet, the system calculates the following values using trades from the 12-month window ending at T:
 
 ```
 total PNL          = Σ over positions (realized PNL + unrealized PNL)
@@ -524,7 +505,7 @@ category share     = amount spent in category ÷ total amount spent
 holding period     = close time − first buy time                    per closed position
 ```
 
-Ranking orders:
+The rankings use the following order to determine each wallet's position. If two wallets have the same value, the next rule is used to break the tie.
 
 ```
 PNL ranking (all wallets)          ROI ranking (eligible wallets only)
@@ -537,10 +518,9 @@ PNL ranking (all wallets)          ROI ranking (eligible wallets only)
 
 ***Worked example, computed by hand***
 
-**Ranking.** Five made up wallets at the same T, with the starting thresholds.
-Wallet W is the one from the position spec's worked example, where M1 has
-resolved YES (total PNL −6.00, total amount spent 70.00 + 50.00 = 120.00,
-4 trades in 2 markets).
+**Ranking.** The example uses five fictional wallets, all evaluated at the same point in time (T) and using the starting thresholds.
+
+Wallet W comes from the worked example in the position specification. In that example, market M1 resolved YES, leaving the wallet with a total PNL of -6.00 and total spending of 120.00 (70.00 + 50.00). It made 4 trades across 2 different markets.
 
 | Wallet | Markets | Trades | Total amount spent | Total PNL | ROI | PNL rank | Eligible | ROI rank |
 |---|---|---|---|---|---|---|---|---|
@@ -550,21 +530,15 @@ resolved YES (total PNL −6.00, total amount spent 70.00 + 50.00 = 120.00,
 | W | 2 | 4 | 120.00 | −6.00 | −5.0% | 4 | no | none |
 | V | 20 | 100 | 8,000.00 | −200.00 | −2.5% | 5 | yes | 3 |
 
-- X and Y tie on total PNL at 1,000.00. FR-5 breaks the tie on ROI:
-  Y at 1,000 ÷ 2,000 = 50.0% beats X at 1,000 ÷ 5,000 = 20.0%.
-- Z has the highest ROI of all five, but fails all three thresholds
-  (3 < 10 markets, 8 < 30 trades, 400 < 1,000 spent), so FR-6 keeps it out of
-  the ROI ranking. It still ranks 3rd on total PNL, because FR-4 is not
-  filtered. W fails the same way.
-- W, at −6.00, ranks above V at −200.00 on total PNL, because a smaller loss
-  is a higher number.
+- X and Y both have a total PNL of 1,000.00, so FR-5 uses ROI to break the tie. Y comes out ahead with a 50% ROI (1,000 ÷ 2,000), compared to X's 20% ROI (1,000 ÷ 5,000).
 
-**Metrics for wallet W.** From the position spec: position A is YES in M1
-(buys 100 @ 0.40 and 50 @ 0.60, then a sale of 120 @ 0.70), and position B is
-NO in M2 (buy 200 @ 0.25, M2 resolves YES). Added for this example, both
-made up: M1 is in category Politics and M2 in Crypto; A's first buy is on
-2026-01-10 and M1 resolves 2026-03-01; B's buy is on 2026-02-01 and M2
-resolves 2026-02-21; T is 2026-04-01.
+- Z has the highest ROI out of all five wallets, but it doesn't meet any of the three minimum requirements. It only traded in 3 markets instead of 10, made 8 trades instead of 30, and spent 400 instead of the required 1,000. Because of FR-6, Z is left out of the ROI ranking. However, it still places 3rd in the PNL ranking since those minimum requirements don't apply there. W is excluded from the ROI ranking for the same reason.
+
+- W has a PNL of -6.00, which puts it above V at -200.00. Even though both wallets lost money, W had the smaller loss, so it ranks higher.
+
+**Metrics for wallet W.** Position A comes from the position specification and represents a YES position in M1. The wallet bought 100 shares at 0.40 and another 50 shares at 0.60, then sold 120 shares at 0.70. Position B is a NO position in M2, where the wallet bought 200 shares at 0.25 before the market resolved YES.
+
+For this example, we also made up the market categories and dates. M1 falls under Politics, while M2 falls under Crypto. The first buy for position A was on 2026-01-10, and M1 resolved on 2026-03-01. Position B's buy was on 2026-02-01, and M2 resolved on 2026-02-21. The evaluation time (T) is 2026-04-01.
 
 | Metric | Calculation | Result |
 |---|---|---|
@@ -577,11 +551,9 @@ resolves 2026-02-21; T is 2026-04-01.
 | PNL by category | Politics 44.00, Crypto −50.00 | primary: Politics |
 | Holding period | A: 2026-01-10 to 2026-03-01 = 50 days; B: 2026-02-01 to 2026-02-21 = 20 days | average 35, median 35 days |
 
-Cash check on the average entry price: the three buys cost 120.00 for 350
-shares, and 120 ÷ 350 = 0.342857, which rounds to 0.3429.
+The average entry price checks out: the three buys cost 120.00 for a total of 350 shares. Dividing 120 by 350 gives 0.342857, which rounds to 0.3429.
 
-If M1 had not resolved by T (latest YES price 0.55), A would be open
-(position spec FR-10) and the metrics change as follows:
+If M1 had not resolved by T and its latest YES price was 0.55, position A would still be open under position spec FR-10. This would change the metrics as follows:
 
 | Metric | Result | Why |
 |---|---|---|
@@ -1101,32 +1073,22 @@ Specifications: [`../specs/pnl-calculation.md`](../docs/specs/pnl-calculation.md
 
 ### Design — Data model for the SonarX tables we read and the tables we create
 
-*What data the PNL pipeline reads from SonarX, what tables it builds from that
-data (positions, lots, wallet PNL and wallet metrics), and how they connect.*
+*This section covers what the PNL pipeline gets from SonarX and how we use that data to build our own tables. It focuses on the four main tables: positions, lots, wallet PNL and wallet metrics.*
 
-**Heads up: the SonarX boxes have not been checked yet.** SonarX gave the team
-access to its Console, which holds its data catalog and data dictionaries, on
-November 19, 2026. We have not yet compared the two SonarX boxes in Figure 4
-against it, so they are still *inferred* from what our specifications need.
-Their names, columns and keys are our best guess and are marked "inferred". Our own four tables are drawn from the two
-specifications and do not depend on SonarX's naming.
+**Heads up: we don't have the SonarX tables yet.** We haven't received Snowflake access yet so the two SonarX tables in Figure 4 are based on what we think we need from them. Their names, columns and keys are still guesses for now which is why they're marked inferred. The four tables on our side come straight from the two specifications and don't depend on how SonarX names or structures its data.
 
 **1. The picture**
 
-Figure 4 shows the whole model. Read it from the top: trades and market
-resolutions come in from SonarX, the pipeline groups the trades into positions
-and lots, and the wallet totals and metrics are built from the positions.
+Figure 4 shows how all the tables fit together. The pipeline pulls trades and market resolutions from SonarX then groups the trades into positions and lots which are used to calculate the wallet totals and trading metrics.
 
-![ER diagram. Two inferred SonarX tables, trades and resolutions, feed our tables. Many trades are grouped into one position, and each buy trade creates at most one lot. A position holds zero or more lots and is resolved by at most one resolution. One wallet PNL row totals one or more positions, and has at most one wallet metrics row.](../docs/design/diagrams/data-model.png)\
-*Figure 4. ER diagram of the SonarX source tables (inferred from our specifications) and the
-tables we create. It answers one question: what data do we read and store, and
-how is it related? Editable source: [`diagrams/data-model.mmd`](../docs/design/diagrams/data-model.mmd).
-Comments on our columns cite the requirement that needs them (FR numbers are
-from the position spec unless marked "ranking").*
+![The ER diagram shows the two inferred SonarX tables (trades and resolutions) feeding into our own tables. Multiple trades can belong to one position and each buy trade can create at most one lot. A position can have zero or more lots and link to at most one resolution. Each wallet PNL row combines the results from one or more positions and can have at most one wallet metrics row.](../docs/design/diagrams/data-model.png)\
+*Figure 4 — ER diagram showing the SonarX source tables (still inferred and based on our assumptions) alongside the tables we create. It shows what data we read and store and how the tables relate to each other. Editable source: `diagrams/data-model.mmd`.*
 
-Figure 4 shows how our data fits together. We start with two kinds of data from SonarX: the trades each wallet made and the results of the markets those trades were in. We haven't checked them against SonarX's table documentation yet, so those two boxes are our best guess based on what our specs need, and they're marked inferred. From the trades we build a position for each wallet, market and outcome (YES or NO), and a lot for each buy so that sales can be matched against the oldest purchase first. A market's result, or running out of shares, closes a position, and each position records its profit and loss.
+Comments on our columns point to the requirements that need them. FR numbers refer to the position spec unless marked "ranking".
 
-From there the diagram rolls up. The wallet PNL table adds up a wallet's positions into one total, and the wallet metrics table holds the numbers we use to rank and describe traders, like ROI, win rate and average entry price. Everything in our own tables comes from a requirement in the PNL and ranking specs. Anything we haven't decided yet, such as tracking exactly which lots each sale used up, is left out on purpose and listed in the design document. Once we check the two SonarX boxes against SonarX's data dictionary, we'll update them and note the date.
+Figure 4 starts with the two types of data we get from SonarX: the trades each wallet makes and the results of the markets those trades belong to. We haven't received SonarX's Snowflake access yet so those two boxes are based on what we think the pipeline needs and are marked inferred. We use the trades to build a position for each wallet, market and outcome (YES or NO) then create a lot for each buy so sales can be matched against the oldest purchase first. A position closes when the market resolves or when the wallet runs out of shares and each position keeps track of its own PNL.
+
+The wallet PNL table adds up all of a wallet's positions into one total. The wallet metrics table stores the numbers we use to rank and describe traders like ROI, win rate and average entry price. The tables we create come directly from requirements in the PNL and ranking specs. We left out anything that hasn't been decided yet such as tracking exactly which lots each sale uses up. Those details are covered in the design document. Once we receive SonarX's schema documents we'll check the two source tables against them and record which document and date we used.
 
 **2. The tables we create**
 
@@ -1136,9 +1098,6 @@ From there the diagram rolls up. The wallet PNL table adds up a wallet's positio
 | `LOT` | buy added to a position | `lot_id` | FR-3 adds a lot for every buy. FIFO (FR-6) shrinks `shares_remaining` as sales come in. |
 | `WALLET_PNL` | wallet and as of time | `wallet_address` + `as_of_time` | FR-14 sums a wallet's positions into realized, unrealized and total PNL. |
 | `WALLET_METRICS` | ranked wallet and as of time | `wallet_address` + `as_of_time` | The ranking spec's amount spent, ROI, ranks, win rate, average entry price, holding period, open and incomplete counts and primary category. |
-
-The `as_of_time` column is there because both specs define every result "as of
-time T", and the ranking spec (NFR-4) requires each output to state it.
 
 **3. How the tables connect**
 
@@ -1158,55 +1117,33 @@ time T", and the ranking spec (NFR-4) requires each output to state it.
 | SonarX trades (inferred) | wallet, market, outcome token, buy or sell, price per share, shares, chain order (block, then position in block) and time | inferred: Console access received Nov 19, 2026; columns to be checked in spring Objective 1.1 |
 | SonarX resolutions (inferred) | resolved outcome, payout per share, resolution time | inferred: same as trades |
 
-The column names in these two boxes are the *ideas* the specs use, not real
-SonarX column names. Which SonarX table and column holds each field is the job
-of `docs/specs/data-sources.md` (#25). Task #57 asks us to check the source
-attributes against SonarX's schema documents, which are in the SonarX Console,
-and to note the document and date. That check is **not done yet**:
+The column names in these two boxes are just based on what the specs need and are not actual SonarX column names. Figuring out which SonarX tables and columns contain each field is part of `docs/specs/data-sources.md` (#25). Task #57 also asks us to compare these fields against the SonarX schema documents. We haven't done that check yet:
 
 | SonarX schema source | Access received on | Checked against Figure 4 on |
 |---|---|---|
 | SonarX Console: Data Catalog and Data Dictionary | 2026-11-19 | scheduled for spring week 1 (Objective 1.1) |
 
-After the check, put its date in the last column, rename the two boxes and
-their columns to match, and remove "inferred" from Figure 4 in the same pull request.
 
 **5. Choices to confirm and things left out**
 
-These are proposals from the first draft. Please confirm or change them in
-review, since the data model will outlast the sprint.
+These are just proposals for the first draft so please confirm or change them during review since the data model will likely stick around longer than the sprint.
 
-- **Rows are keyed by `as_of_time`**, so running again for another T does not
-  overwrite the first run.
-- **Per position PNL is stored on `POSITION`.** `data-flow.md` (#58) says the PNL store holds PNL per position and per wallet, so
-  one of the two documents will change.
-- **Rank, ROI and amount spent live in `WALLET_METRICS`** rather than a
-  separate ranking table.
-- **Keys such as `position_id` and `lot_id` are generated ids** we chose so a
-  lot can point at its position with one column.
+- **Rows are keyed by `as_of_time`**, so running the pipeline again for a different T won't overwrite the results from the first run.
+- **Per position PNL is stored on `POSITION`.** `data-flow.md` (#58) says the PNL store holds PNL per position and per wallet so one of these two documents will need to change.
+- **Rank, ROI and amount spent live in `WALLET_METRICS`** instead of having a separate ranking table.
+- **Keys like `position_id` and `lot_id` are generated ids** that we chose so each lot can reference its position using one column.
 
-Left out on purpose, because the specs have not decided them (a box nobody has
-chosen would break `DIAGRAMS.md` §5):
+We also left out a few things on purpose because the specs haven't decided how to handle them yet. Adding something that hasn't been agreed on would go against `DIAGRAMS.md` §5:
 
-- **Which lots each sale used up.** The position spec (NFR-3) wants every
-  figure traceable to its trades and lots, but today only `shares_remaining`
-  is stored. Whether to add a table for this is a team decision.
-- **Per category breakdown.** Ranking FR-15 reports each category's share of
-  spending and PNL. We store only `primary_category` for now, because which
-  SonarX column holds a market's category is still open (ranking Q3).
-- **Fees, and events other than buys and sells** such as splits, merges and
-  redemptions (position spec open questions).
-- **First buy time, close time and open position age.** The ranking spec
-  computes them from trades, so they are not stored.
-- **Owner (EOA) wallet links and real time data:** Phase 2.
+- **Which lots each sale used up.** The position spec (NFR-3) requires every result to be traceable back to its trades and lots but right now we only store `shares_remaining`. Whether we need another table to track this is something the team needs to decide.
+- **Per category breakdown.** Ranking FR-15 reports how much was spent in each category and the PNL for each one. For now we only store `primary_category` because we still don't know which SonarX column holds a market's category (ranking Q3).
+- **Fees and events other than buys and sells** such as splits, merges and redemptions (position spec open questions).
+- **First buy time, close time and open position age.** The ranking spec calculates these from trades so we don't store them separately.
+- **Owner (EOA) wallet links and real-time data:** Phase 2.
 
 **6. What was checked and what was not**
 
-Checked by reading the two specs against the diagram: every column on our four
-tables cites a requirement, and every link in §3 does too. Not checked: the
-SonarX columns (§4), that a SonarX trade has a single column key, and that the
-exported image matches the Mermaid source after any future edit (re-export
-both together).
+We checked the two specs against the diagram and every column in our four tables points to a requirement. The same goes for the relationships listed in §3. What we haven't checked yet is whether the SonarX columns in §4 are correct, whether each SonarX trade has a single column key and whether the exported image still matches the Mermaid source after future edits. Both should be re-exported together whenever the diagram changes.
 
 <!-- inline:end docs/design/data-model.md -->
 
@@ -1308,32 +1245,22 @@ Specification: [`../specs/pnl-calculation.md`](../docs/specs/pnl-calculation.md)
 
 ### Design — Sequence of one PNL run
 
-*What happens, in order, between the components of the PNL pipeline during one
-run: pull trades and market resolutions from SonarX's Snowflake database,
-build positions, compute realized and unrealized PNL, and save the results.
-The lifelines are the components in
-[`architecture.md`](../docs/design/architecture.md), and the step numbers are the pipeline
-steps in the specification. Every box and arrow is something the team has
-decided to build; anything not decided is named in §4 and §5 instead of
-drawn.*
+*This diagram shows how the different parts of the PNL pipeline work together during a single run. It follows the process from pulling trades and market resolutions from SonarX's Snowflake database to building positions, calculating realized and unrealized PNL, and saving the results.*
+
+*The lifelines represent the components listed in architecture.md, while the step numbers match the pipeline steps in the specification. Every component and connection shown here reflects a decision the team has already made. Anything that hasn't been decided yet is covered in §4 and §5 rather than included in the diagram.*
 
 **1. The picture**
 
-Figure 7 shows one run for a single as of time T, from the first query to the
-saved results. Time runs from top to bottom. Solid arrows are calls, dashed
-arrows are what comes back, and an arrow that loops back to its own lifeline
-is work a component does by itself.
+Figure 7 follows a single pipeline run for a given as-of time T, starting with the first query and ending when the results are saved. The process moves from top to bottom. Solid arrows represent calls between components, dashed arrows show the responses, and arrows looping back to the same lifeline represent work handled internally by that component.
 
-![Sequence diagram of one PNL run with five lifelines. Pull trades queries SonarX's Snowflake database for trades and then for market resolutions and receives both back, then passes them to Build positions. Build positions builds positions and FIFO lots, then matches them to resolutions and sets each open or closed, then sends the positions to Compute PnL. Compute PnL realizes and marks the PNL and totals it per wallet, then saves the results to Results storage.](../docs/design/diagrams/pnl-run-sequence.png)\
+![The sequence diagram shows the flow of a single PNL run across five components. Pull trades first queries SonarX's Snowflake database for trades and market resolutions, then passes both sets of data to Build positions. That component creates the positions and FIFO lots, matches them against the market resolutions, and marks each position as open or closed before sending them to Compute PNL. Compute PNL then calculates realized and unrealized PNL, totals the results for each wallet, and saves everything to Results storage.](../docs/design/diagrams/pnl-run-sequence.png)\
 *Figure 7 — UML sequence diagram of one PNL run. It answers one question: in
 what order do the components talk to each other, and what do they pass, when
 the pipeline runs once? Source:
 [`diagrams/pnl-run-sequence.mmd`](../docs/design/diagrams/pnl-run-sequence.mmd). Step numbers
 and FR numbers are from [`pnl-calculation.md`](../docs/specs/pnl-calculation.md).*
 
-Figure 7 displays what happens when we compute profit and loss in order. Time runs from the top of the diagram to the bottom, where each column is a part of our system. Pull trades requests SonarX's Snowflake database for the last 12 months of trades and results. It then hands those off to build positions where it groups the trades into a position for each and every wallet as well as its market and outcome. It then matches each one to its market's result and marks whether it's open or closed.
-
-Compute PnL calculates the profit or loss on each position, then adds up each wallet's total and saves the results.
+The diagram follows a single PNL run across five components. Pull trades starts by querying SonarX's Snowflake database for trades and market resolutions, then sends both to Build positions. Build positions creates the positions and FIFO lots, matches them against the market resolutions, and marks each position as open or closed before passing them to Compute PNL. From there, Compute PNL calculates realized and unrealized PNL, totals everything per wallet, and saves the results to Results storage.
 
 **2. Lifelines**
 
@@ -1352,76 +1279,49 @@ One lifeline for each component in the high level architecture in
 
 | Order | From → to | What is sent or done | Step | Specification |
 |---|---|---|---|---|
-| 1 | Pull trades → Snowflake | Query the Polymarket trades in the 12 month window ending at T | 1 | `docs/specs/data-sources.md` (#25) |
-| 2 | Snowflake → Pull trades | The trades | 1 | same |
-| 3 | Pull trades → Snowflake | Query the market resolutions | 1 | same |
-| 4 | Snowflake → Pull trades | The resolutions | 1 | same |
-| 5 | Pull trades → Build positions | Hand over the trades and the resolutions | 1 to 2 | |
-| 6 | Build positions (itself) | Group trades into one position per wallet, market and outcome token; apply them in chain order; add a lot per buy; take sales from the oldest lot first and add the realized PNL of each sale; flag a position incomplete when a sale is bigger than its lots | 2 | FR-1 to FR-7 (#26, #27) |
-| 7 | Build positions (itself) | Match each position to its market's resolution and mark it open or closed | 3 | FR-8 to FR-10 (#26) |
-| 8 | Build positions → Compute PnL | Send the positions with their remaining lots, status, incomplete flag, realized PNL from sales, and the payout per share of resolved markets | 3 to 4 | |
-| 9 | Compute PnL (itself) | Realize the lots still held in resolved markets; mark the lots of open positions at the latest price; set unrealized PNL to zero for closed positions; total each wallet and carry the incomplete flag onto it | 4 | FR-11 to FR-15 (#27) |
-| 10 | Compute PnL → Results storage | Save the PNL per position and per wallet | none | |
+| 1 | Pull trades → Snowflake | Query Polymarket trades within the 12-month window ending at T. | 1 | `docs/specs/data-sources.md` (#25) |
+| 2 | Snowflake → Pull trades | Return the trades. | 1 | same |
+| 3 | Pull trades → Snowflake | Query the market resolutions. | 1 | same |
+| 4 | Snowflake → Pull trades | Return the market resolutions. | 1 | same |
+| 5 | Pull trades → Build positions | Pass both the trades and market resolutions to Build positions. | 1 to 2 | |
+| 6 | Build positions (itself) | Group trades into one position per wallet, market, and outcome token. Process trades in chain order, create a lot for each buy, and take shares from the oldest lot first when processing sales. Add the realized PNL from each sale and flag a position as incomplete if a sale exceeds the shares available in its lots. | 2 | FR-1 to FR-7 (#26, #27) |
+| 7 | Build positions (itself) | Match each position to its market resolution and mark it as open or closed. | 3 | FR-8 to FR-10 (#26) |
+| 8 | Build positions → Compute PnL | Pass the positions along with their remaining lots, status, incomplete flag, realized PNL from sales, and payout per share for resolved markets. | 3 to 4 | |
+| 9 | Compute PnL (itself) | Realize the value of lots still held in resolved markets, mark open positions using the latest price, and set unrealized PNL to zero for closed positions. Then total the results for each wallet and carry over its incomplete flag. | 4 | FR-11 to FR-15 (#27) |
+| 10 | Compute PnL → Results storage | Save the PNL results for each position and wallet. | none | |
 
-Messages 1 to 4 come from step 1, which `pnl-calculation.md` defines as
-"Extract trades and market resolutions". The two queries are separate arrows
-because the trades and the resolutions are two different kinds of data.
+Messages 1–4 all belong to step 1, which pnl-calculation.md describes as "Extract trades and market resolutions." The trades and resolutions are queried separately because they are two different types of data, so each gets its own pair of arrows in the diagram.
 
 **4. Choices to confirm in review**
 
-`DIAGRAMS.md` §5 says an arrow is a claim about how components depend on each
-other. The diagram has to make four claims that no existing document states
-word for word. They are proposals from this first draft, and the team should
-confirm or change each one when it reviews this pull request.
+DIAGRAMS.md §5 explains that every arrow in a diagram represents a claim about how two components depend on each other. Figure 7 makes four claims that haven't been explicitly confirmed in any existing document. These are proposals for the first draft, so the team should review each one and decide whether to keep it or make changes when reviewing this pull request.
 
 | Proposal | Why it is not already settled | Where it shows in Figure 7 |
 |---|---|---|
-| **Build positions does steps 2 and 3.** There is no separate box for matching positions to resolutions. | `architecture.md` has one box between Pull trades and Compute PnL, but the specification has two steps there (2 and 3) and the data flow design (#58) draws two processes (2.0 and 3.0). | Messages 6 and 7 both belong to the Build positions lifeline. |
-| **Compute PnL writes to Results storage.** | `architecture.md` draws Compute PnL → Rank wallets → Data results → Results storage. This issue asks for a run that ends with "write results" right after the PNL is computed, so ranking (step 5, specified in #54) is not part of this run. | Message 10 goes straight from Compute PnL to Results storage. |
-| **Positions and lots travel between components and are not saved.** Only the PNL results are saved. | The data flow design (#58) draws stores between the steps (D1 trades and resolutions, D2 positions and lots, D3 wallet PNL). Which of them are saved is a storage question that waits for #52. NFR-3 in the specification asks that every figure traces back to its lots, which may need positions and lots saved too. | Message 8 is a call that carries the positions; no arrow goes to Results storage until message 10. |
-| **Pull trades fetches the resolutions as well as the trades.** | The box is named "Pull trades", while step 1 covers trades and resolutions. | Messages 1 to 4. |
+| **Build positions handles steps 2 and 3.** There is no separate component for matching positions to market resolutions. | `architecture.md` shows a single component between Pull trades and Compute PnL, but the specification splits this work into steps 2 and 3. The data flow design (#58) also shows them as two separate processes (2.0 and 3.0). | Messages 6 and 7 both appear on the Build positions lifeline. |
+| **Compute PnL writes directly to Results storage.** | `architecture.md` shows the flow as Compute PnL → Rank wallets → Data results → Results storage. However, this issue focuses on a run that ends with writing the PNL results. Ranking (step 5, specified in #54) is outside the scope of this run. | Message 10 goes directly from Compute PnL to Results storage. |
+| **Positions and lots are passed between components but are not saved.** Only the PNL results are saved. | The data flow design (#58) shows stores between the pipeline steps (D1 trades and resolutions, D2 positions and lots, D3 wallet PNL). Which of these are actually saved is a storage decision that depends on #52. NFR-3 in the specification also requires results to be traceable back to their lots, which may mean positions and lots need to be saved as well. | Message 8 passes the positions between components. No message sends anything to Results storage until message 10. |
+| **Pull trades retrieves market resolutions as well as trades.** | The component is named "Pull trades", even though step 1 includes both trades and market resolutions. | Messages 1 to 4. |
 
 **5. Left out on purpose**
 
 A box or arrow nobody has chosen would break `DIAGRAMS.md` §5, so these are
 named here and not drawn.
 
-- **What starts a run.** No scheduler, command or button has been chosen. The
-  note at the top of Figure 7 says so. The data flow design (#58) lists the
-  refresh schedule as not designed yet.
-- **Where the latest price comes from.** Open question Q3 in the
-  specification. The data flow design (#58) proposes the most recent trade,
-  which would need Compute PnL to have the trades; Figure 7 does not draw
-  that until Q3 is answered.
-- **Failures and retries**, such as a query that fails or a write that does
-  not land. No behavior has been decided.
-- **What a second run for the same T does to saved results** (replace or add).
-  NFR-1 in the specification requires identical results. In the prototype a
-  run publishes a new snapshot and the newest published snapshot is the one
-  the dashboard reads (#177), so a second run adds rather than overwrites.
-- **Ranking and trading metrics (step 5, #54), serving the dashboard (step 6,
-  #33).** They come after the run in this document.
-- **Storage technology and the stack.** Decided: Python outside Snowflake
-  (#52) and a SQLite results file (#177).
-- **Events other than buys and sells** (splits, merges, redemptions,
-  transfers). Open question Q4 in the specification.
-- **Phase 2**: linking proxy wallets to owner wallets, and real time data.
+- **What starts a run.** The team hasn't decided whether a run will be started by a scheduler, command, or button. The note at the top of Figure 7 says so. The data flow design (#58) also lists the refresh schedule as not yet designed.
+- **Where the latest price comes from.** This is still an open question in Q3 of the specification. The data flow design (#58) suggests using the most recent trade, which would require Compute PnL to have access to the trades. Figure 7 leaves this out until Q3 is answered.
+- **Failures and retries**, such as a query that fails or a write that does not go through. No behavior has been decided.
+- **What happens when the same T is run again.** A second run publishes a new snapshot, and the dashboard reads the newest one, so it adds rather than overwrites (#177).
+- **Ranking and trading metrics (step 5, #54), and serving the dashboard (step 6, #33).** Both happen after the pipeline run covered in this document.
+- **Storage technology and the stack.** Python outside of Snowflake.
+- **Events other than buys and sells** (splits, merges, redemptions, transfers). This is still an open question under Q4 of the specification.
+- **Phase 2:** linking proxy wallets to their owner wallets and supporting real-time data.
 
 **6. What was checked and what was not**
 
-Checked by reading Figure 7 against the documents it depends on: every
-lifeline matches a box in `architecture.md`; messages 5 and 8 follow the
-arrows Pull trades → Build positions and Build positions → Compute PnL;
-messages 1 to 4 are the request and reply that sit on the "Source data" arrow
-from the database to Pull trades; message 10 matches no arrow there and is
-proposal 2 in §4; each step number and FR range matches the pipeline steps
-table and the functional requirements table in
-[`pnl-calculation.md`](../docs/specs/pnl-calculation.md).
+Checked by comparing Figure 7 against the documents it references. Every lifeline matches a component in `architecture.md`, and messages 5 and 8 follow the existing arrows from Pull trades → Build positions and Build positions → Compute PnL. Messages 1–4 represent the requests and responses shown by the "Source data" arrow between the database and Pull trades. Message 10 does not match an existing arrow in `architecture.md`; it is the second proposal listed in §4. The step numbers and FR ranges also match the pipeline steps and functional requirements tables in [`pnl-calculation.md`](../docs/specs/pnl-calculation.md).
 
-Not checked: whether SonarX's data can be queried as two separate queries
-(no SonarX schema document has been received, see #57 and #25); that the
-proposals in §4 are what the team wants; and that the exported image matches
-the Mermaid source after any later edit, so re-export both together.
+Not checked: whether SonarX's data can actually be queried using two separate queries (the SonarX schema document has not been received yet; see #57 and #25); whether the team agrees with the proposals in §4; and whether the exported image still matches the Mermaid source after any later edits. Both should be re-exported together to make sure they stay in sync.
 
 <!-- inline:end docs/design/pnl-pipeline.md -->
 
