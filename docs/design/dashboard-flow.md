@@ -10,6 +10,8 @@ The figure below shows how a SonarX client moves between the dashboard pages. Ea
 
 The dashboard gives clients two ways to get started, and both lead to the wallet lookup page. When opening the dashboard, clients can either start on the leaderboard or enter a wallet address directly. On the leaderboard, they can browse the top traders, switch between time windows, apply filters and sort the results without leaving the page. Clicking on a trader takes them to that wallet's lookup page, while entering an address takes them to the same place. The wallet lookup page gives clients more information about a wallet, including its open and closed positions, realized and unrealized PNL, and trading behavior. From there, they can return to the leaderboard and continue looking at other traders. This keeps the dashboard easy to navigate while allowing clients to either discover top traders or look up a specific wallet. (#97)
 
+## Pages and the questions they answer
+
 | Page | Story | Questions answered |
 |------|-------|--------------------|
 | Leaderboard | #35 | Q1, Q5 |
