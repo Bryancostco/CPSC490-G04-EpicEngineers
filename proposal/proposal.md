@@ -90,7 +90,7 @@ How traders are ranked. We decided to use both total PNL and return on investmen
 
 How accuracy is validated. We decided to compare at least 25 wallets against Predicts.guru and Polymarket Analytics rather than relying only on internal checks (Objective 1.4). Comparing our results with these platforms helps us see whether our PNL calculations and trader rankings match their data. Internal checks are still useful during development because they help us find mistakes in our calculations, but they do not show whether our results match actual trading activity. By using both methods, we can check our calculations internally and make sure they also line up with external sources.
 
-Scope. We completed Phase 1 using historical proxy wallets instead of starting with owner wallets and real-time data. This gave us a chance to test our wallet rankings, PNL and ROI against external sources such as Polymarket Analytics before adding live data. Since real-time data is constantly changing, it would have made it harder to check our results and find any mistakes. Historical proxy wallets gave us more consistent data to work with and made the validation process easier. In Phase 2, we plan to connect proxy wallets to their owner wallets and introduce real-time data.
+Scope. Our initial scope involves using historical proxy rather than owner wallets and real time data. This will allow us to compare the performance of our wallet rankings, PNL and ROI with external data (Polymarket Analytics) before incorporating real time data. This comparison will be done between weeks 5 and 7 in the spring after we map SonarX's tables. Real time data is constantly updating making errors and verification more difficult. Using historical proxy wallets allows for more steady data to analyze and easier verification. For phase 2, we will link proxy wallets to their owner wallets and then incorporate real time data.
 
 Dashboard. Before building the dashboard, we worked with our mentor to decide what questions it should answer (Objective 3.1). We put together a document listing the questions clients would want answered, which Erel approved on November 5, 2026. We then used this list to decide what information to include on each page and how clients would navigate the dashboard. This helped us stay focused on what clients actually wanted instead of building pages first and having to make major changes later.
  
@@ -788,7 +788,7 @@ The mentor approves this finished list before any interface design is merged.
 - [x] Mentor approved
 - **Approver:** Erel Saul
 - **Date:** November 5, 2026
-- **Evidence:** Erel Saul's Slack message of November 5, 2026 (link to a comment on #124 or paste the message there)
+- **Evidence:** Erel Saul's Slack message of November 5, 2026 ([#124 comment](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/124#issuecomment-6711652246))
 
 **7. Change log**
 
@@ -1670,7 +1670,9 @@ This document is intended for a SonarX developer or someone interested in runnin
 
 ```bash
 git clone https://github.com/Bryancostco/CPSC490-G04-EpicEngineers.git
-cd CPSC490-G04-EpicEngineers/prototype
+cd CPSC490-G04-EpicEngineers
+git checkout develop
+cd prototype
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -1742,25 +1744,28 @@ For CPSC 491, we will execute the pipeline using one year of SonarX data on Poly
 > fully responsible for the correctness of all AI-assisted work, including
 > the prototype code.
 
-The team used Claude (Anthropic), through Claude Code and the Claude app. The course first required the proposal's prose to be our own writing; in early November 2026 our instructor allowed assistants to help write it as well, provided the use is disclosed here, and `docs/development-plan.md` §3 records the conditions we follow. Every commit an assistant helped write carries an `Assisted-by: Claude` trailer, as `docs/git-workflow.md` asks, so the fractions below are measured from the repository: the share of each artifact's current lines whose latest change came from an AI assisted commit, as of November 7, 2026. The measure overstates AI use where an assistant only touched a line, for example to add a citation tag, so each author reviews the row for their own work. The final row represents updates made for the Final using feedback from the Preview. This entry is explained rather than quantified.
+The team used Claude (Anthropic), through Claude Code and the Claude app. The course first required the proposal's prose to be our own writing; in early November 2026 our instructor allowed assistants to help write it as well, provided the use is disclosed here, and `docs/development-plan.md` §3 records the conditions we follow. Every commit an assistant helped write carries an `Assisted-by: Claude` trailer, as `docs/git-workflow.md` asks, so the fractions below are measured from the repository: the share of each artifact's current lines whose latest change came from an AI assisted commit, as of November 7, 2026 for the documents and December 20, 2026 for the prototype code. The measure overstates AI use where an assistant only touched a line, for example to add a citation tag, so each author reviews the row for their own work. The final row represents updates made for the Final using feedback from the Preview. This entry is explained rather than quantified.
 
 | Artifact | Written by | AI assisted share | What the assistant did |
 |---|---|---|---|
-| Proposal §0 and §1 | Leila De Belen, Justin Cox, Bryan Orozco | about 15% of §1, none of §0 | Formatting in Justin's update to the introduction and problem statements |
+| Proposal §0 and §1 | Leila De Belen, Justin Cox, Bryan Orozco | about 15% of the Preview §1, none of §0; the Final §1 is in the last row | Formatting in Justin's update to the introduction and problem statements |
 | Proposal §2 | Bryan Orozco, from the goals and objectives the team locked on October 11 | most lines | Drafted the text from the locked goals and added the issue citation tags |
 | Proposal §3 | Leila De Belen | none in the Final text | Claude drafted a first version for the Preview. For the Final, Leila rewrote all four approaches in her own words; Claude only gave feedback on facts and grammar |
 | Proposal §4 dashboard paragraphs and `docs/specs/dashboard.md` prose | Leila De Belen | none in the Final text | Leila rewrote the FastAPI subsection, the Goal 3 work item paragraphs and the dashboard specification's explanatory paragraphs in her own words. Claude gave feedback on facts and grammar, added the existing citation links and showed where each paragraph goes; the code it describes was written with Claude in PRs #187 to #199 |
 | Proposal §4 paragraphs and §5 to §7 | Bryan Orozco | most lines | Drafted the environment, work item and outcome paragraphs, the timeline and this section, which Bryan edited |
 | `docs/specs/pnl-calculation.md` | Bryan Orozco | all | Drafted the specification and its worked example |
-| `docs/specs/trader-ranking.md` | Justin Cox | tables and requirements only | Drafted the first version (PR #75). I rewrote all the prose for the Final (PR #210); Claude proofread it |
-| `docs/specs/data-sources.md` | Justin Cox | tables and requirements only | Drafted the first version (commit ce06df5). I rewrote all the prose for the Final (PR #215); Claude proofread it |
+| `docs/specs/trader-ranking.md` | Justin Cox | tables and requirements only | Drafted the first version (PR #75). Justin rewrote all the prose for the Final (PR #210); Claude proofread it |
+| `docs/specs/data-sources.md` | Justin Cox | tables and requirements only | Drafted the first version (commit ce06df5). Justin rewrote most of the prose for the Final (PR #215); Claude proofread it |
 | `docs/specs/dashboard-questions.md` | Leila De Belen | part | Helped draft the questions clients would have about the website; Leila reworded the final questions we asked Erel Saul, and rewrote the document's explanatory paragraphs in her own words for the Final |
 | `docs/design/architecture.md`, `implementation.md` | Kyle Quach | first drafts | Drafted the first version of `implementation.md` and the diagrams |
-| `docs/design/pnl-pipeline.md` | Justin Cox | tables, diagram and one sentence in §5 | Drafted the first version and the diagram (PR #151). I wrote the figure paragraph and rewrote the rest of the prose for the Final (PR #208); Claude proofread it |
-| `docs/design/data-model.md` | Justin Cox | tables and diagram only | Drafted the first version and the diagram (PR #136). I rewrote all the prose for the Final (PR #209); Claude proofread it |
+| `docs/design/pnl-pipeline.md` | Justin Cox | tables, diagram and one sentence in §5 | Drafted the first version and the diagram (PR #151). Justin wrote the figure paragraph and rewrote the rest of the prose for the Final (PR #208); Claude proofread it |
+| `docs/design/data-model.md` | Justin Cox | tables and diagram only | Drafted the first version and the diagram (PR #136). Justin rewrote all the prose for the Final (PR #209); Claude proofread it |
 | `docs/design/data-flow.md` | Bryan Orozco | all | Drafted the document and both data flow diagrams |
 | `docs/design/dashboard-flow.md` | Leila De Belen | the figure only | Helped draft the original document and fix its image. Leila rewrote the text in her own words for the Final; Claude only checked it against the code and for consistency with its copy in §4 |
-| `prototype/` code and tests | Bryan Orozco | all | Wrote the settings, Snowflake client, position builder, resolution matching and their tests |
+| `prototype/` settings, Snowflake client, smoke query, positions, resolutions, records, pipeline run, and their tests | Bryan Orozco | all (1,588 of 1,594 lines) | Wrote the code and tests |
+| `prototype/` realized and unrealized PNL, wallet totals, trading metrics, entry price and categories, demo dataset generator, and their tests | Justin Cox | all (1,820 lines) | Wrote the code and tests |
+| `prototype/` extract queries, SQLite storage and repositories, rankings, precompute, results API, and their tests | Kyle Quach | about 13% (266 of 2,121 lines) | Helped write the lines in its assisted commits |
+| `prototype/` dashboard pages and templates, wallet behavior and positions, demo data, and their tests | Leila De Belen | all (2,013 lines) | Wrote the code and tests |
 | `scripts/inline_docs.py` | Bryan Orozco | all | Wrote the script that copies the documents into §4 |
 | Changes for the Final (Dec 20, 2026): §1, §4 Testing and results, §5.1, §6.1, §8, and the updates to the design documents and diagrams | Bryan Orozco, with Claude | most lines | Rewrote the introduction from the Preview feedback, cleared the pending and stale text in the design documents, ran the tests and measurements and drafted the Testing and results text from their output, and drafted the user guide, the conclusion and the added references |
 
