@@ -4,9 +4,9 @@
 
 # Design — Sequence of one PNL run
 
-*This diagram shows how the different parts of the PNL pipeline work together during a single run. It follows the process from pulling trades and market resolutions from SonarX's Snowflake database to building positions, calculating realized and unrealized PNL, and saving the results.
+*This diagram shows how the different parts of the PNL pipeline work together during a single run. It follows the process from pulling trades and market resolutions from SonarX's Snowflake database to building positions, calculating realized and unrealized PNL, and saving the results.*
 
-The lifelines represent the components listed in architecture.md, while the step numbers match the pipeline steps in the specification. Every component and connection shown here reflects a decision the team has already made. Anything that hasn't been decided yet is covered in §4 and §5 rather than included in the diagram.*
+*The lifelines represent the components listed in architecture.md, while the step numbers match the pipeline steps in the specification. Every component and connection shown here reflects a decision the team has already made. Anything that hasn't been decided yet is covered in §4 and §5 rather than included in the diagram.*
 
 ## 1. The picture
 
@@ -33,7 +33,7 @@ One lifeline for each component in the high level architecture in
 | Pull trades | Pull trades | Queries trades and market resolutions, and hands both on | 1 |
 | Build positions | Build positions | Groups trades into positions and FIFO lots, then sets each position open or closed | 2 and 3 |
 | Compute PnL | Compute PnL | Computes realized and unrealized PNL per position and per wallet | 4 |
-| Results storage | Results storage (pending #52) | Receives the saved results | none (storage) |
+| SQLite results file | Results storage (SQLite, #177) | Receives the saved results as one snapshot | none (storage) |
 
 ## 3. Messages, in order
 
@@ -71,7 +71,7 @@ named here and not drawn.
 - **What starts a run.** The team hasn't decided whether a run will be started by a scheduler, command, or button. The note at the top of Figure 1 says so. The data flow design (#58) also lists the refresh schedule as not yet designed.
 - **Where the latest price comes from.** This is still an open question in Q3 of the specification. The data flow design (#58) suggests using the most recent trade, which would require Compute PnL to have access to the trades. Figure 1 leaves this out until Q3 is answered.
 - **Failures and retries**, such as a query that fails or a write that does not go through. No behavior has been decided.
-- **What happens when the same T is run again.** The team still needs to decide whether saved results should be replaced or added to. NFR-1 requires identical results for identical inputs, while the storage decision is still pending #52.
+- **What happens when the same T is run again.** A second run publishes a new snapshot, and the dashboard reads the newest one, so it adds rather than overwrites (#177).
 - **Ranking and trading metrics (step 5, #54), and serving the dashboard (step 6, #33).** Both happen after the pipeline run covered in this document.
 - **Storage technology and the stack.** These decisions are being handled in #52.
 - **Events other than buys and sells** (splits, merges, redemptions, transfers). This is still an open question under Q4 of the specification.
