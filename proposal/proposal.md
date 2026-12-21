@@ -1747,15 +1747,16 @@ The team used Claude (Anthropic), through Claude Code and the Claude app. The co
 |---|---|---|---|
 | Proposal §0 and §1 | Leila De Belen, Justin Cox, Bryan Orozco | about 15% of §1, none of §0 | Formatting in Justin's update to the introduction and problem statements |
 | Proposal §2 | Bryan Orozco, from the goals and objectives the team locked on October 11 | most lines | Drafted the text from the locked goals and added the issue citation tags |
-| Proposal §3 | Leila De Belen | most lines | Claude drafted a first version of the four approaches from our notes with the meeting with Erel. I rewrote the draft to specify which decisions we decided to make and checked that they line up with the end goal of the project |
+| Proposal §3 | Leila De Belen | none in the Final text | Claude drafted a first version for the Preview. For the Final, Leila rewrote all four approaches in her own words; Claude only gave feedback on facts and grammar |
+| Proposal §4 dashboard paragraphs and `docs/specs/dashboard.md` prose | Leila De Belen | none in the Final text | Leila rewrote the FastAPI subsection, the Goal 3 work item paragraphs and the dashboard specification's explanatory paragraphs in her own words. Claude gave feedback on facts and grammar, added the existing citation links and showed where each paragraph goes; the code it describes was written with Claude in PRs #187 to #199 |
 | Proposal §4 paragraphs and §5 to §7 | Bryan Orozco | most lines | Drafted the environment, work item and outcome paragraphs, the timeline and this section, which Bryan edited |
 | `docs/specs/pnl-calculation.md` | Bryan Orozco | all | Drafted the specification and its worked example |
 | `docs/specs/trader-ranking.md` | Justin Cox | most lines | drafted much of document with some manual fixes |
-| `docs/specs/dashboard-questions.md` | Leila De Belen | part | Helped draft the questions clients would have about the website; Leila reworded the final questions we asked Erel Saul |
+| `docs/specs/dashboard-questions.md` | Leila De Belen | part | Helped draft the questions clients would have about the website; Leila reworded the final questions we asked Erel Saul, and rewrote the document's explanatory paragraphs in her own words for the Final |
 | `docs/design/architecture.md`, `implementation.md` | Kyle Quach | first drafts | Drafted the first version of `implementation.md` and the diagrams |
 | `docs/design/data-model.md` | Justin Cox | all | Drafted document and the data-model diagram |
 | `docs/design/data-flow.md` | Bryan Orozco | all | Drafted the document and both data flow diagrams |
-| `docs/design/dashboard-flow.md` | Leila De Belen | all | Helped draft the page flow document and fix its image |
+| `docs/design/dashboard-flow.md` | Leila De Belen | the figure only | Helped draft the original document and fix its image. Leila rewrote the text in her own words for the Final; Claude only checked it against the code and for consistency with its copy in §4 |
 | `prototype/` code and tests | Bryan Orozco | all | Wrote the settings, Snowflake client, position builder, resolution matching and their tests |
 | `scripts/inline_docs.py` | Bryan Orozco | all | Wrote the script that copies the documents into §4 |
 | Changes for the Final (Dec 20, 2026): §1, §4 Testing and results, §5.1, §6.1, §8, and the updates to the design documents and diagrams | Bryan Orozco, with Claude | most lines | Rewrote the introduction from the Preview feedback, cleared the pending and stale text in the design documents, ran the tests and measurements and drafted the Testing and results text from their output, and drafted the user guide, the conclusion and the added references |
