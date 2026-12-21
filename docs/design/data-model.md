@@ -6,7 +6,7 @@
 
 *This section covers what the PNL pipeline gets from SonarX and how we use that data to build our own tables. It focuses on the four main tables: positions, lots, wallet PNL and wallet metrics.*
 
-**Heads up: we don't have the SonarX tables yet.** We haven't received their schema documents so the two SonarX tables in Figure 1 are based on what we think we need from them. Their names, columns and keys are still guesses for now which is why they're marked inferred. The four tables on our side come straight from the two specifications and don't depend on how SonarX names or structures its data.
+**Heads up: we don't have the SonarX tables yet.** We haven't received Snowflake access yet so the two SonarX tables in Figure 1 are based on what we think we need from them. Their names, columns and keys are still guesses for now which is why they're marked inferred. The four tables on our side come straight from the two specifications and don't depend on how SonarX names or structures its data.
 
 ## 1. The picture
 
@@ -18,7 +18,7 @@ Figure 1 shows how all the tables fit together. The pipeline pulls trades and ma
 
 Comments on our columns point to the requirements that need them. FR numbers refer to the position spec unless marked "ranking".
 
-Figure 1 starts with the two types of data we get from SonarX: the trades each wallet makes and the results of the markets those trades belong to. We haven't received SonarX's table documentation yet so those two boxes are based on what we think the pipeline needs and are marked inferred. We use the trades to build a position for each wallet, market and outcome (YES or NO) then create a lot for each buy so sales can be matched against the oldest purchase first. A position closes when the market resolves or when the wallet runs out of shares and each position keeps track of its own PNL.
+Figure 1 starts with the two types of data we get from SonarX: the trades each wallet makes and the results of the markets those trades belong to. We haven't received SonarX's Snowflake access yet so those two boxes are based on what we think the pipeline needs and are marked inferred. We use the trades to build a position for each wallet, market and outcome (YES or NO) then create a lot for each buy so sales can be matched against the oldest purchase first. A position closes when the market resolves or when the wallet runs out of shares and each position keeps track of its own PNL.
 
 The wallet PNL table adds up all of a wallet's positions into one total. The wallet metrics table stores the numbers we use to rank and describe traders like ROI, win rate and average entry price. The tables we create come directly from requirements in the PNL and ranking specs. We left out anything that hasn't been decided yet such as tracking exactly which lots each sale uses up. Those details are covered in the design document. Once we receive SonarX's schema documents we'll check the two source tables against them and record which document and date we used.
 
@@ -42,11 +42,12 @@ The wallet PNL table adds up all of a wallet's positions into one total. The wal
 | Wallet PNL → position | one wallet row to one or more positions | the totals add up the wallet's positions (FR-14) |
 | Wallet PNL → wallet metrics | one to zero or one | metrics are built for ranked wallets (ranking FR-11) |
 
-## 4. ## 4. SonarX source tables: inferred until checked
+## 4. SonarX source tables: inferred until checked
 
-| SonarX schema source | Access received on | Checked against Figure 1 on |
+| Drawn as | What our specs need from it | Status |
 |---|---|---|
-| SonarX Console: Data Catalog and Data Dictionary | 2026-11-19 | scheduled for spring week 1 (Objective 1.1) |
+| SonarX trades (inferred) | wallet, market, outcome token, buy or sell, price per share, shares, chain order (block, then position in block) and time | inferred: Console access received Nov 19, 2026; columns to be checked in spring Objective 1.1 |
+| SonarX resolutions (inferred) | resolved outcome, payout per share, resolution time | inferred: same as trades |
 
 The column names in these two boxes are just based on what the specs need and are not actual SonarX column names. Figuring out which SonarX tables and columns contain each field is part of `docs/specs/data-sources.md` (#25). Task #57 also asks us to compare these fields against the SonarX schema documents. We haven't done that check yet:
 
