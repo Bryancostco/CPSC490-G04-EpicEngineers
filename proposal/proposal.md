@@ -627,7 +627,7 @@ The data source specification ([`docs/specs/data-sources.md`](../docs/specs/data
 Epic: #24 · Stories: #25 · Feature: #83 · Task: #104
 Owner: Justin Cox · Sprint: 4 · Status: draft; SonarX table and column names not yet checked (#103)
 
-How the pipeline acquires data from SonarX's Snowflake database, what window, in what format, and what the extract stage must ensure before position matching can begin. This is the first step in the pipeline. Questions regarding columns and tables are handled by this document regarding the PNL and ranking requirements.
+This covers how the pipeline gets data from SonarX's Snowflake database including the time window, format and what needs to be checked before position matching can start. This is the first step in the pipeline. The PNL and ranking specs cover what the pipeline needs to do with that data and the requirements for the tables and columns.
 
 The objective it serves, quoted from proposal §2:
 
@@ -637,10 +637,9 @@ period agreed upon with SonarX.
 
 **Scope**
 
-In scope: SonarX's Polygon data on Polymarket trades and resolution of those trades is pulled by us at a point in time T. The window used is 12 months prior to T. Our mentor defined the Phase 1 window on Oct 20, 2026 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)) and this window can be expanded later. We pull trades by the proxy wallet (the wallet that holds a user's shares on chain). What are the two only queries, what data do they return, what is the order of the rows, and what checks are performed on each row.
+**In scope:** We pull SonarX's Polygon data for Polymarket trades and market resolutions at a specific point in time T. The time window covers the 12 months leading up to T. Our mentor set this window for Phase 1 on Oct 20, 2026 ([#20](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/20#issuecomment-6330393347)) but we can expand it later. Trades are pulled using the proxy wallet which is the wallet that holds a user's shares on chain. This document covers the two queries we run, what data they return, how the rows are ordered and what checks we perform on each row.
 
-Out of scope: Matching a proxy wallet to its owner (EOA) wallet (phase 2). Real time data. The current price of open positions. This is open question Q3 in `pnl-calculation.md`. What is done with the rows after the extract step, found in `pnl-calculation.md` (#26, #27) and `trader-ranking.md` (#54). Writing to SonarX's database. We do not do this.
-
+**Out of scope:** Matching a proxy wallet to its owner (EOA) wallet is part of Phase 2. We also aren't covering real-time data or the current price of open positions. The current price is still an open question under Q3 in `pnl-calculation.md`. What happens to the rows after extraction is covered in `pnl-calculation.md` (#26, #27) and `trader-ranking.md` (#54). We only read from SonarX and do not write anything back to its database.
 **Definitions**
 
 | Term | Meaning in this project |
@@ -653,7 +652,7 @@ Out of scope: Matching a proxy wallet to its owner (EOA) wallet (phase 2). Real 
 
 **Fields the pipeline needs**
 
-Each row has one field, what uses that field, and what is currently used in the prototype. The SonarX field is populated by #103 using the SonarX Console. Until then, currently the prototype uses placeholder names.
+Each row shows the field we need, what uses it and what the prototype currently uses. Task #103 will fill in the actual SonarX field names using the SonarX Console. Until then the prototype uses placeholder names.
 
 | Field | Used by | Type | Prototype column (placeholder) | SonarX table and column |
 |---|---|---|---|---|
@@ -694,18 +693,18 @@ Each row has one field, what uses that field, and what is currently used in the 
 
 **Acceptance criteria (epic level)**
 
-These are the acceptance criteria of #25, quoted verbatim:
+These are the acceptance criteria for #25 copied directly from the issue:
 
 - [ ] The historical time window is written in docs/specs/data-sources.md and confirmed by our SonarX mentor (linked meeting notes or comment).
 - [ ] When the trade query runs in Snowflake, the system shall return each Polymarket trade in the window with proxy wallet address, market, outcome, side, price, share amount, and timestamp.
 - [ ] When the resolution query runs, the system shall return the resolved outcome and resolution time for every market that appears in the trade results.
 - [ ] A teammate who did not write the queries reruns them and gets the same row counts.
 
-The first is detailed in Scope above and links to Erel's comment from Oct 20. The second and third are satisfied by the current prototype using the fixture data: `prototype/tests/unit/test_extract.py` ensures the window, order, and fields are correct (14 tests) and `test_records.py` ensures the row checks from DS-FR-5 and DS-FR-6 are satisfied (18 tests). For all four, tests are performed on the actual SonarX data in the spring once #103 is completed.
+The first criterion is covered in the Scope section above and links to Erel's comment from Oct 20. The second and third are covered by the current prototype using fixture data. `prototype/tests/unit/test_extract.py` checks that the time window, row order and required fields are correct (14 tests) while `test_records.py` checks the row validation rules from DS-FR-5 and DS-FR-6 (18 tests). All four criteria will be tested again using actual SonarX data in the spring once #103 is completed.
 
 **Current status**
 
-The queries are implemented and tested (`prototype/src/database/extract.py`) and the row translation is found in `records.py`. In the `SourceSchema` the table and column names are all currently placeholders, denoted as PROVISIONAL in the code. The team has had access to the SonarX Console (with data dictionaries and a data catalog) since November 2026. Access was confirmed on Nov 28, 2026 (#153). Finding the actual names (via #103) will be Objective 1.1 in the spring. For now, we use the fake dataset and the worked example.
+The queries are already implemented and tested in `prototype/src/database/extract.py` and the row translation is handled in `records.py`. The table and column names in `SourceSchema` are still placeholders and are marked as PROVISIONAL in the code. The team has had access to the SonarX Console, including its data dictionaries and data catalog, since November 2026. Access was confirmed on Nov 28, 2026 (#153). Finding the actual table and column names through #103 will be Objective 1.1 in the spring. Until then we're using the fake dataset and the worked example.
 
 **Open questions**
 
