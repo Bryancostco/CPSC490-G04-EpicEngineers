@@ -74,7 +74,7 @@ keep the same meaning here. The terms below are new.
 | Eligible wallet | A wallet that meets every threshold of the minimum activity rule (FR-6). Only eligible wallets appear in the ROI ranking. |
 | Ranked wallet | A wallet in the top N of the PNL ranking or the ROI ranking. The metrics are computed for every ranked wallet (FR-11). |
 | Winning position | A closed position whose realized PNL is greater than zero. |
-| Entry price | The price per share paid on a buy. Every share is priced between 0.00 and 1.00, and the price reflects the market's belief in the probability of that outcome [1]. |
+| Entry price | The price per share paid on a buy. Every share is priced between 0.00 and 1.00, and the price reflects the market's belief in the probability of that outcome [3]. |
 | Category | The label that groups markets by topic, taken from the market data (Q3 asks where it comes from). |
 | Holding period | The time from a position's first buy to the moment it closes, in days. |
 
@@ -128,8 +128,8 @@ incomplete wallets should be ranked at all.
 
 FR-14 always gives a number between 0 and 1, because every share is priced
 between 0.00 and 1.00 and the price reflects the market's belief in the
-probability of the outcome [1]. Read that way, it is the average probability
-the market gave the outcomes the wallet bought, weighted by shares.
+probability of the outcome [3]. Studies conducted on prediction markets indicate that interpreting the price as a probability is appropriate because the predictions in these markets tend to be quite accurate [8]. A price will represent the mean of users’ beliefs only in a range, and not absolutely [9]. Read that way, it is the average probability the
+market gave the outcomes the wallet bought, weighted by shares.
 
 FR-18 matters because an empty win rate and a 0% win rate say different
 things: the first means no evidence, the second means every closed position
@@ -255,9 +255,17 @@ If M1 had not resolved by T (latest YES price 0.55), A would be open
 | Q4. Should holding period be measured per position (first buy to close, as in FR-16) or per lot under FIFO? A wallet that keeps adding to a position gets a longer period per position than per lot. (ask Erel) | TBD | before #31 tests |
 | Q5. Which wallets are "ranked wallets" for #31? FR-11 uses the top N of either ranking; the alternative is the PNL ranking only. (ask Erel) | TBD | before #31 is implemented |
 | Q6. If SonarX has no trading fees (position spec Q2), total PNL and ROI are before fees. Do we say that on the rankings themselves or only in this document? (ask Sergio) | TBD | before #33 |
-| Q7. Polymarket's documentation says trades use pUSD as collateral [1]. Which collateral token do trades in our 12 month window use, and can its amounts be treated as dollars one for one? This document writes amounts in USD. (ask Sergio) | TBD | before #30 is implemented |
+| Q7. Polymarket's documentation says trades use pUSD as collateral [3]. Which collateral token do trades in our 12 month window use, and can its amounts be treated as dollars one for one? This document writes amounts in USD. (ask Sergio) | TBD | before #30 is implemented |
 
 ## Sources
 
-[1] Polymarket. Polymarket 101. Polymarket Documentation.
+Numbered as in proposal §8 References, so a citation means the same source everywhere.
+
+[3] Polymarket. Polymarket 101. Polymarket Documentation.
 https://docs.polymarket.com/polymarket-101 (accessed Oct. 26, 2026).
+
+[8] J. Wolfers and E. Zitzewitz. Prediction markets. Journal of Economic
+Perspectives, vol. 18, no. 2, pp. 107 to 126, 2004. doi:10.1257/0895330041371321.
+
+[9] C. F. Manski. Interpreting the predictions of prediction markets. Economics
+Letters, vol. 91, no. 3, pp. 425 to 429, Jun. 2006.

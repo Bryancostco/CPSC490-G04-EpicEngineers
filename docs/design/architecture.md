@@ -1,100 +1,52 @@
-# Design — Wallet analytics architecture and data model
+# Design — Wallet analytics architecture
 
 > Epic: #24, #29, #33 · Stories: #25, #26 · Feature: #85
-> Owner: Kyle Quach · Sprint: 3 · Status: draft
-> Specification: [`../specs/example-spec.md`](../specs/example-spec.md)
+> Owner: Kyle Quach · Sprint: 3 · Status: updated for the Final proposal (Dec 2026)
+> Specifications: [`../specs/pnl-calculation.md`](../specs/pnl-calculation.md), [`../specs/trader-ranking.md`](../specs/trader-ranking.md), [`../specs/dashboard.md`](../specs/dashboard.md)
 
 ## 1. System context
 
-Who and what is outside our boundary, and what crosses it.
+What/who is outside of our system and what enters our system. Our system only reads from Snowflake which is owned by SonarX. SonarX clients do not interact with the system or the results file. Instead they will only interact with a dashboard.
 
-```mermaid
-flowchart LR
-  DB[("SonarX-owned Snowflake database")] -->|Source data| Analysis["Pull trades"]
-  Analysis --> Positions["Build positions"]
-  Positions --> PnL["Compute PnL"]
-  PnL --> Ranking["Rank wallets"]
-  Ranking -->|Produces| Results["Data results"]
-  Results -.->|Stored in| Storage[("Results storage<br>Pending #52")]
-  Storage -.->|Visualized in| Dashboard["Dashboard"]
+![System context: SonarX's Snowflake database, outside our system, sends trades and resolutions to our PNL pipeline. The pipeline writes rankings and wallet summaries to a SQLite results file, the dashboard reads the precomputed results from that file, and SonarX clients view the leaderboard and wallet pages.](diagrams/architecture-context.png)
+*Figure 1. System context. The database is external, and clients interact only with the dashboard. Source: [`diagrams/architecture-context.mmd`](diagrams/architecture-context.mmd).*
 
-  DB:::data
-  Results:::data
-  Storage:::data
-  Analysis:::processing
-  Positions:::processing
-  PnL:::processing
-  Ranking:::processing
-  Dashboard:::presentation
+## 2. High level architecture
 
-  classDef data fill:#eef2ff,stroke:#818cf8
-  classDef processing fill:#f5f3ff,stroke:#a78bfa
-  classDef presentation fill:#f0fdfa,stroke:#2dd4bf
-```
+Our system currently runs as a batch job at a specific time T. Since each step uses the output from the previous step, each step can be individually tested using fixtures. At the end of a run, one snapshot is published to our results SQLite file. Both the dashboard and the results API use only this file (NFR-2 for the dashboard). While a client is waiting no PNL is recalculated on the pages.
 
-*Figure 1 — High-level architecture. Solid lines are built; dashed lines depend on results storage (#52).*
+![High level architecture, top to bottom: SonarX Snowflake feeds the extract step, then building positions and FIFO lots, matching resolutions, realized and unrealized PNL, and ranking wallets with their metrics. The run publishes one snapshot to the SQLite results file, which the results API and the dashboard pages read.](diagrams/architecture.png)
+*Figure 2. High level architecture. Every arrow is built in the prototype. Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd).*
 
-```mermaid
-flowchart LR
-  SonarxDB[("SonarX-owned Snowflake database<br>External to our system")]
-  User(["SonarX clients"])
-  subgraph ours["Our system"]
-    System["Analytics system<br>Analysis, results storage"]
-    Dashboard["Dashboard<br>Displays information"]
-  end
-
-  SonarxDB -->|Trades pulled by our system| System
-  System -->|Results pushed to dashboard| Dashboard
-  User -->|Views dashboard| Dashboard
-
-  SonarxDB:::data
-  System:::processing
-  Dashboard:::presentation
-  User:::actor
-
-  classDef data fill:#eef2ff,stroke:#818cf8
-  classDef processing fill:#f5f3ff,stroke:#a78bfa
-  classDef presentation fill:#f0fdfa,stroke:#2dd4bf
-  classDef actor fill:#fff7ed,stroke:#fb923c
-```
-
-*Figure 2 — System context. The database is external. Clients interact only with the dashboard.*
-
-## 2. Components
+## 3. Components
 
 | Component | Responsibility | Interface | Where |
 |---|---|---|---|
-| Pull trades | reads raw trades from the SonarX Snowflake database | 〈TBD〉 | 〈TBD〉 |
-| Build positions | turns trades into per-wallet positions | 〈TBD〉 | 〈TBD〉 |
-| Compute PnL | computes profit and loss per wallet from positions | 〈TBD〉 | 〈TBD〉 |
-| Rank wallets | orders wallets by PnL and produces the data results | 〈TBD〉 | 〈TBD〉 |
-| Results storage | holds results for the dashboard (pending #52) | 〈TBD〉 | 〈TBD〉 |
-| Dashboard | displays results to SonarX clients | 〈TBD〉 | 〈TBD〉 |
+| Pull trades | reads trades and market resolutions from SonarX's Snowflake tables as of T | `extract_trades_and_resolutions(connection, as_of)` returns rows, turned into records by `rows_to_trades` and `rows_to_resolutions` | `prototype/src/database/extract.py`, `records.py`, `snowflake_client.py` |
+| Build positions | groups trades by wallet, market and outcome token and keeps one FIFO lot per purchase | `build_positions(trades, as_of)` returns positions keyed by wallet, market and token | `prototype/src/services/positions.py` |
+| Match resolutions | marks each position open or closed as of T and attaches its market's payout | `set_status(positions, resolutions, as_of)` | `prototype/src/services/resolutions.py` |
+| Compute PNL | realized PNL from sales and payouts, unrealized PNL from the latest price | `compute_realized_pnl(positions, statuses)`, `compute_unrealized_pnl(positions, statuses, latest_prices)` | `prototype/src/services/realized_pnl.py`, `unrealized_pnl.py` |
+| Rank wallets | totals per wallet, the PNL ranking and the ROI ranking with minimum activity rules | `build_wallet_summaries`, `build_pnl_rankings`, `build_roi_rankings` | `prototype/src/services/pnl_ranking.py` |
+| Behavior metrics | win rate, average entry price, holding period and market categories | `compute_trading_metrics`, `compute_entry_and_categories`, `build_wallet_behavior` | `prototype/src/services/trading_metrics.py`, `entry_categories.py`, `wallet_behavior.py` |
+| Results storage | keeps each run's rankings and wallet summaries as one snapshot, figures stored as text | `publish_snapshot` writes, repository functions read | `prototype/src/database/sqlite_client.py`, `rankings_repository.py`, `summaries_repository.py` |
+| Results API | serves the stored rankings and wallet summaries as JSON | `GET /rankings/pnl`, `GET /rankings/roi`, `GET /wallets/{address}` | `prototype/src/app/main.py`, `app/routes/` |
+| Dashboard | leaderboard and wallet lookup pages for SonarX clients | `GET /leaderboard`, `GET /wallet/{address}` | `prototype/src/app/leaderboard.py` and its Jinja templates |
 
-## 3. Data model
+## 4. Data model and data flow
 
-Figure 1 shows the whole model. Read it from the top: trades and market
-resolutions come in from SonarX, the pipeline groups the trades into positions
-and lots, and the wallet totals and metrics are built from the positions.
-
-![ER diagram. Two pending SonarX tables, trades and resolutions, feed our tables. Many trades are grouped into one position, and each buy trade creates at most one lot. A position holds zero or more lots and is resolved by at most one resolution. One wallet PNL row totals one or more positions, and has at most one wallet metrics row.](diagrams/data-model.png)
-*Figure 2 — Entity-relationship model. Trades are read from the external source; positions, PnL results, and ranks are derived and written to results storage (pending #52).*
-
-## 4. Data flow (level 1)
-![Level 1 data flow: process 1.0 extracts trades and resolutions from SonarX Snowflake into store D1; 2.0 builds positions and FIFO lots into D2; 3.0 reads resolutions from D1 and positions from D2 and writes open or closed status back to D2; 4.0 reads lots and status from D2 and prices and payouts from D1 and writes PNL to D3; 5.0 reads D3 and closed positions from D2 and writes rankings and metrics to D4; 6.0 reads D2, D3 and D4 and serves the leaderboard and wallet lookup pages to the SonarX client](diagrams/dfd-level1.png)
-
-*Figure 2 — Level 1 DFD. Source: [`diagrams/dfd-level1.mmd`](diagrams/dfd-level1.mmd).
-Rectangles are processes, numbered as in the specification; cylinders are data
-stores; rounded boxes are external entities.*
+The tables read from and written by our system are detailed in our [`data-model.md`](data-model.md). The data stores and processes between SonarX’s data and the dashboard are illustrated in our [`data-flow.md`](data-flow.md). These are not repeated in this document. The components mentioned above correspond to the level 1 data flow as such: 1.0 corresponds to Pull trades, 2.0 corresponds to Build positions, 3.0 corresponds to Match resolutions, 4.0 corresponds to Compute PNL, 5.0 corresponds to Rank wallets and Behavior metrics, and 6.0 corresponds to the dashboard and results API.
 
 ## 5. Key decisions
 
 | Decision | Options considered | Chosen | Why |
 |---|---|---|---|
-| Source of trade data | SonarX Snowflake database · other feeds | SonarX Snowflake database | it is the data provider's own store and the system's single source of truth |
-| Results storage | 〈TBD〉 | pending #52 | not yet decided; the dashboard depends on it (dashed lines in Figure 3) |
-| Ranking metric | 〈TBD〉 | 〈TBD〉 | 〈TBD〉 |
+| Source of trade data | SonarX Snowflake database | SonarX Snowflake database | it is the sponsor's own data and the single source of truth for Phase 1 |
+| Where PNL is computed | SQL inside Snowflake · Python inside Snowflake · Python outside Snowflake | Python 3.12 outside Snowflake (#52, Nov 5, 2026) | FIFO lot matching is easier to write and test in Python, and the tests run without credentials |
+| Money arithmetic | binary floating point · `decimal.Decimal` | `decimal.Decimal`, rounded only for display | floating point cannot hold most cent values exactly, so sums drift (pnl-calculation NFR-2) |
+| Results storage | tables in Snowflake · a hosted database such as PostgreSQL · SQLite | SQLite through the standard library (#177, Nov 28, 2026) | one file, no server or password, milliseconds per read, and SonarX shares its data read only |
+| Dashboard framework | Flask · FastAPI | FastAPI with Jinja templates (Leila De Belen, Nov 29, 2026) | the same framework as the results API (#130), so one server, and `TestClient` tests in pytest |
+| Ranking metric | total PNL only · ROI only · both | both: total PNL, and ROI for wallets that pass the minimum activity rules | total PNL alone favors large wallets and ROI alone rewards small lucky wallets (trader-ranking spec) |
 
 ## 6. What is NOT designed yet
 
-Results storage is pending #52, so the path from results to dashboard is dashed in Figure 3. 〈Add other out-of-scope items per the specification.〉 They have no boxes in Figure 1 on purpose — an empty space in a diagram is information.
+SonarX’s second component (mapping proxy wallets to their owner wallets and real time data) intentionally does not have any boxes on Figure 2. The source of the latest price for open positions is still unknown (Q3 in #107). For a live system, these prices would be inputted via the command line. Hosting the dashboard for SonarX’s use and periodically updating the results are to be completed by CPSC 491.

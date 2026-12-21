@@ -1,6 +1,6 @@
 %% Figure 1: ER diagram. Editable source for data-model.png.
 %% The team has NOT received SonarX's schema documents. The two SonarX
-%% entities are INFERRED from the specs: names and columns are PENDING until
+%% entities are INFERRED from the specs: names and columns are inferred until
 %% the schema documents arrive (Slack). Every other entity is a table we
 %% create; its columns trace to docs/specs/pnl-calculation.md and
 %% docs/specs/trader-ranking.md (FR numbers in the comments).
@@ -12,23 +12,23 @@ erDiagram
   WALLET_PNL ||--|{ POSITION : "totals"
   WALLET_PNL ||--o| WALLET_METRICS : "ranked and described by"
 
-  SX_TRADE["SonarX trades (PENDING, inferred)"] {
-    text trade_key PK "PENDING: what identifies a trade"
-    text wallet_address "PENDING: proxy wallet"
-    text market_id "PENDING"
-    text outcome_token "PENDING: YES or NO"
-    text side "PENDING: buy or sell"
-    decimal price_per_share "PENDING"
-    decimal shares "PENDING"
-    int block_number "PENDING: chain order"
-    int position_in_block "PENDING: chain order"
-    timestamp traded_at "PENDING"
+  SX_TRADE["SonarX trades (inferred from our specs)"] {
+    text trade_key PK "inferred: what identifies a trade"
+    text wallet_address "inferred: proxy wallet"
+    text market_id "inferred"
+    text outcome_token "inferred: YES or NO"
+    text side "inferred: buy or sell"
+    decimal price_per_share "inferred"
+    decimal shares "inferred"
+    int block_number "inferred: chain order"
+    int position_in_block "inferred: chain order"
+    timestamp traded_at "inferred"
   }
-  SX_RESOLUTION["SonarX resolutions (PENDING, inferred)"] {
-    text market_id PK "PENDING"
-    text resolved_outcome "PENDING"
-    decimal payout_per_share "PENDING"
-    timestamp resolved_at "PENDING"
+  SX_RESOLUTION["SonarX resolutions (inferred from our specs)"] {
+    text market_id PK "inferred"
+    text resolved_outcome "inferred"
+    decimal payout_per_share "inferred"
+    timestamp resolved_at "inferred"
   }
   POSITION {
     text position_id PK "one per wallet, market, outcome token, as of time"
