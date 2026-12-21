@@ -62,7 +62,7 @@ The mentor approves this finished list before any interface design is merged.
 - [x] Mentor approved
 - **Approver:** Erel Saul
 - **Date:** November 5, 2026
-- **Evidence:** Erel Saul's Slack message of November 5, 2026 (link to a comment on #124 or paste the message there)
+- **Evidence:** Erel Saul's Slack message of November 5, 2026 ([#124 comment](https://github.com/Bryancostco/CPSC490-G04-EpicEngineers/issues/124#issuecomment-6711652246))
 
 ## 7. Change log
 
