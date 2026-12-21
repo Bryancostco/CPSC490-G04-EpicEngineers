@@ -8,7 +8,7 @@
 
 ## 1. Purpose
 
-This document lists the questions clients want the PNL dashboard to answer. For each question it names the data that answers it and the dashboard page that presents it. No interface design is merged until the mentor has approved this list (see Section 6).
+This document lists the questions that SonarX clients want the PNL dashboard to answer. It also explains what data is needed for each question and which dashboard page will display the results. We agreed that no interface design would be merged until our mentor had reviewed and approved the list (see Section 6).
 
 ## 2. Dashboard pages
 
@@ -53,7 +53,7 @@ Still to settle (not answered on November 5):
 
 ## 5. Non-functional requirement
 
-Main views (P1 to P4) should load in under 3 seconds on the demo data, per mentor guidance and Objective 3.4 (#37). Questions that require heavy aggregation (Q1, Q3) may need precomputed tables.
+The main dashboard views (P1 to P4) must load in under 3 seconds using the demo data, following our mentor's guidance and Objective 3.4 (#37). The data needed for questions involving heavier calculations (Q1 and Q3) is now precomputed, meaning the dashboard does not have to run those calculations every time a client opens a page.
 
 ## 6. Approval
 
